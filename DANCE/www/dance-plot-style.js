@@ -189,3 +189,18 @@
   if (document.readyState !== 'loading') start(); else document.addEventListener('DOMContentLoaded', start);
   window.dancePlotStyle = { soften: soften, set: function (s) { setStyle(s, true); } };
 })();
+
+/* The macOS app's "Quit DANCE" (app.R): say so, and close the window when the
+   browser allows it (an app window opened by the launcher does). */
+(function () {
+  function hook() {
+    if (!window.Shiny || !Shiny.addCustomMessageHandler) return false;
+    Shiny.addCustomMessageHandler('dance_quit', function () {
+      document.body.innerHTML = '<div style="font-family:Nunito,sans-serif;color:#363b57;text-align:center;' +
+        'margin-top:20vh;font-size:20px">DANCE has stopped. You can close this window.</div>';
+      setTimeout(function () { try { window.close(); } catch (e) {} }, 300);
+    });
+    return true;
+  }
+  if (!hook()) document.addEventListener('DOMContentLoaded', hook);
+})();

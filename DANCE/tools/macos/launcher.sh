@@ -22,12 +22,34 @@ say() {                                               # a dialog on macOS, the c
   fi
 }
 
-# ---- already running? open it -----------------------------------------------
+# ---- the browser for DANCE's own window ---------------------------------------
+# Chromium-based browsers have an "app" mode: a window with no tabs and no
+# address bar. The first one found is used (launch.R); without one, DANCE
+# opens in the default browser.
+APP_BROWSER="${DANCE_APP_BROWSER:-}"
+if [ -z "$APP_BROWSER" ]; then
+  for b in "Google Chrome.app/Contents/MacOS/Google Chrome" \
+           "Microsoft Edge.app/Contents/MacOS/Microsoft Edge" \
+           "Brave Browser.app/Contents/MacOS/Brave Browser" \
+           "Chromium.app/Contents/MacOS/Chromium" \
+           "Vivaldi.app/Contents/MacOS/Vivaldi"; do
+    for root in /Applications "$HOME/Applications"; do
+      if [ -x "$root/$b" ]; then APP_BROWSER="$root/$b"; break 2; fi
+    done
+  done
+fi
+[ -f "$SUPPORT/use-default-browser" ] && APP_BROWSER=""
+export DANCE_APP_BROWSER="$APP_BROWSER"
+
+# ---- already running? bring up its window -----------------------------------------
 if [ -f "$SUPPORT/running" ]; then
   read -r PID PORT < "$SUPPORT/running"
   if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
     URL="http://127.0.0.1:$PORT"
-    if [ "$(uname)" = "Darwin" ]; then open "$URL"; else echo "DANCE is running at $URL"; fi
+    if [ -n "$APP_BROWSER" ] && [ "$(uname)" = "Darwin" ]; then
+      "$APP_BROWSER" --app="$URL" --user-data-dir="$SUPPORT/window" >/dev/null 2>&1 &
+    elif [ "$(uname)" = "Darwin" ]; then open "$URL"
+    else echo "DANCE is running at $URL"; fi
     exit 0
   fi
   rm -f "$SUPPORT/running"
@@ -59,7 +81,14 @@ fi
 } >> "$LOG"
 "$RSCRIPT" --vanilla "$RES/launch.R" "$RES/app" "$SUPPORT" >> "$LOG" 2>&1 &
 RPID=$!
-trap 'kill "$RPID" 2>/dev/null; rm -f "$SUPPORT/running"; exit 0' TERM INT HUP
+# stopped from outside (logout, Activity Monitor): stop R and close the window too
+cleanup() {
+  kill "$RPID" 2>/dev/null
+  if [ -f "$SUPPORT/window.pid" ]; then kill "$(cat "$SUPPORT/window.pid")" 2>/dev/null; fi
+  rm -f "$SUPPORT/running" "$SUPPORT/window.pid"
+  exit 0
+}
+trap cleanup TERM INT HUP
 wait "$RPID"
 STATUS=$?
 rm -f "$SUPPORT/running"

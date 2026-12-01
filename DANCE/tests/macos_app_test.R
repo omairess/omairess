@@ -43,7 +43,7 @@ env <- c(HOME = home, R_LIBS = paste(.libPaths(), collapse = ":"), DANCE_NO_BROW
 lo <- file.path(tempdir(), "launch.out")
 cmd <- sprintf("%s %s > %s 2>&1; echo EXIT $? >> %s",
                paste(sprintf("%s=%s", names(env), shQuote(env)), collapse = " "), shQuote(exe), shQuote(lo), shQuote(lo))
-system2("bash", c("-c", shQuote(cmd)), wait = FALSE)
+system2("bash", c("-c", shQuote(cmd)), wait = FALSE, stdout = FALSE, stderr = FALSE)
 run_file <- file.path(sup, "running"); t0 <- Sys.time()
 while (!(file.exists(run_file) && file.exists(logf) && any(grepl("Listening", readLines(logf, warn = FALSE)))) &&
        difftime(Sys.time(), t0, units = "secs") < 240) Sys.sleep(1)
@@ -78,8 +78,76 @@ if (has_pw && !is.na(port)) {
   chk(any(grepl("^EXIT 0$", readLines(lo, warn = FALSE))) && !file.exists(run_file),
       sprintf("DANCE stopped by itself %.0f s after its tab closed, cleanly", el),
       "DANCE did not stop after its tab was closed")
+  chk(any(grepl("no window open for 10 s; stopping", readLines(logf, warn = FALSE))),
+      "the log records why DANCE stopped when its window closed", "the log does not say why DANCE stopped")
 } else cat("skip: node with playwright, or the port, is unavailable; the stop is not checked\n")
+# ---- the app window (Chromium app mode), and stopping when its browser quits -----
+start_launcher <- function(extra_env, tag) {
+  # a fresh log for each phase, so a wait never matches an earlier phase's lines
+  unlink(c(run_file, logf)); lo2 <- file.path(tempdir(), paste0("launch_", tag, ".out")); unlink(lo2)
+  e <- c(HOME = home, R_LIBS = paste(.libPaths(), collapse = ":"), DANCE_ANSWER = "Not now", LANG = "C.UTF-8", extra_env)
+  cmd <- sprintf("%s %s > %s 2>&1; echo EXIT $? >> %s",
+                 paste(sprintf("%s=%s", names(e), shQuote(e)), collapse = " "), shQuote(exe), shQuote(lo2), shQuote(lo2))
+  system2("bash", c("-c", shQuote(cmd)), wait = FALSE, stdout = FALSE, stderr = FALSE)
+  t0 <- Sys.time()
+  while (!(file.exists(run_file) && file.exists(logf) && any(grepl("Listening", readLines(logf, warn = FALSE)))) &&
+         difftime(Sys.time(), t0, units = "secs") < 120) Sys.sleep(1)
+  lo2
+}
+wait_exit <- function(lo2, secs = 40) {
+  t0 <- Sys.time()
+  while (!any(grepl("^EXIT", if (file.exists(lo2)) readLines(lo2, warn = FALSE) else "")) &&
+         difftime(Sys.time(), t0, units = "secs") < secs) Sys.sleep(1)
+  list(code = grep("^EXIT", readLines(lo2, warn = FALSE), value = TRUE), secs = as.numeric(difftime(Sys.time(), t0, units = "secs")))
+}
+chrome <- Sys.glob("/opt/pw-browsers/chromium*/chrome-linux*/chrome")[1]
+if (!is.na(chrome)) {
+  lo2 <- start_launcher(c(DANCE_APP_BROWSER = chrome, DANCE_APP_BROWSER_ARGS = "--headless=new --no-sandbox"), "window")
+  t0 <- Sys.time()
+  while (!any(grepl("window opened; 1 open", if (file.exists(logf)) readLines(logf, warn = FALSE) else "")) &&
+         difftime(Sys.time(), t0, units = "secs") < 60) Sys.sleep(1)
+  lg <- readLines(logf, warn = FALSE)
+  wpid <- as.integer(sub(".*\\(process ([0-9]+) ?\\).*", "\\1", tail(grep("Opened an app window", lg, value = TRUE), 1)))
+  chk(length(wpid) == 1 && any(grepl("window opened; 1 open", lg)),
+      "DANCE opens in its own app window, which connects", "the app window did not open or connect")
+  if (length(wpid) == 1 && is.finite(wpid)) tools::pskill(wpid)        # the user quits the window's browser
+  r <- wait_exit(lo2)
+  chk(identical(r$code, "EXIT 0") && any(grepl("the window's browser quit; stopping", readLines(logf, warn = FALSE))),
+      sprintf("quitting the window's browser stops DANCE (%.0f s)", r$secs), "DANCE kept running after its window's browser quit")
+} else cat("skip: no Chromium here; the app window is not checked\n")
+
+# ---- the launcher itself stopped from outside: R and the window go with it -----------
+if (!is.na(chrome)) {
+  lo4 <- start_launcher(c(DANCE_APP_BROWSER = chrome, DANCE_APP_BROWSER_ARGS = "--headless=new --no-sandbox"), "term")
+  t0 <- Sys.time()
+  while (!file.exists(file.path(sup, "window.pid")) && difftime(Sys.time(), t0, units = "secs") < 60) Sys.sleep(1)
+  wp <- as.integer(readLines(file.path(sup, "window.pid")))
+  lp <- as.integer(system2("pgrep", c("-f", shQuote(paste0("^/bin/bash ", exe))), stdout = TRUE))
+  for (x in lp) tools::pskill(x)                                  # as logout or Activity Monitor would
+  Sys.sleep(3)
+  alive <- function(p) isTRUE(tools::pskill(p, 0L))
+  chk(length(lp) >= 1 && !alive(wp) && !file.exists(run_file),
+      "stopping the launcher from outside also stops DANCE and closes its window",
+      "the launcher was stopped but DANCE or its window kept running")
+}
+
+# ---- the Quit DANCE button ---------------------------------------------------------
+if (has_pw) {
+  lo3 <- start_launcher(c(DANCE_NO_BROWSER = "1"), "quit")
+  port3 <- strsplit(readLines(run_file), " ")[[1]][2]
+  js3 <- file.path(tempdir(), "quit.js")
+  writeLines(c("const { chromium } = require('playwright');",
+               "(async () => { const b = await chromium.launch(); const p = await b.newPage();",
+               sprintf("  await p.goto('http://127.0.0.1:%s'); await p.waitForTimeout(5000);", port3),
+               "  await p.click('#dance_quit'); await p.waitForTimeout(2000); await b.close(); })();"), js3)
+  system2("node", js3)
+  r <- wait_exit(lo3, 20)
+  chk(identical(r$code, "EXIT 0") && any(grepl("Quit DANCE pressed; stopping", readLines(logf, warn = FALSE))),
+      "the Quit DANCE button stops DANCE at once", "the Quit DANCE button did not stop DANCE")
+}
+
 # never leave a DANCE running behind the test
+system2("pkill", c("-f", shQuote(exe)), stdout = FALSE, stderr = FALSE)
 if (file.exists(run_file)) try(tools::pskill(as.integer(strsplit(readLines(run_file), " ")[[1]][1])), silent = TRUE)
 cat(sprintf("\n%s\n", if (failures == 0) "ALL CHECKS PASSED" else sprintf("%d CHECK(S) FAILED", failures)))
 if (failures > 0) quit(status = 1)

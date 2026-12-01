@@ -325,7 +325,11 @@ DANCE_SERVER_FILES <- sort(list.files(dance_dir("server"), full.names = TRUE,
 # UI
 # ==============================================================================
 ui <- dashboardPage(
-  dashboardHeader(title = "DANCE.R", titleWidth = 300),
+  # the macOS app only (tools/macos): a "Quit DANCE" item in the header
+  do.call(dashboardHeader, c(list(title = "DANCE.R", titleWidth = 300),
+    if (isTRUE(getOption("dance.desktop")))
+      list(tags$li(class = "dropdown dance-quit",
+                   actionLink("dance_quit", "Quit DANCE", icon = icon("power-off")))))),
 
   dashboardSidebar(
     width = 300,
@@ -396,19 +400,42 @@ ui <- dashboardPage(
 # the cosinor fitters, the warping functions) are visible to every other file,
 # exactly as when each app was a single script.
 # Run as the macOS app (tools/macos: the launcher sets options(dance.desktop =
-# TRUE)), DANCE stops once the last browser tab has been closed for 10 seconds,
-# so closing the window ends the program and a page reload does not. Run any
-# other way, nothing here applies.
+# TRUE)), DANCE stops
+#   * 10 seconds after the last DANCE window or tab has closed (so a page reload
+#     does not stop it);
+#   * at once, from the "Quit DANCE" button in the header;
+#   * if no window has connected within 5 minutes of starting;
+# and the launcher also stops it when the app window's browser quits. Every
+# window opening and closing is written to the log (~/Library/Logs/DANCE.log).
+# Run any other way, nothing here applies.
 dance_desktop_sessions <- new.env()
 dance_desktop_sessions$n <- 0L
+dance_desktop_sessions$ever <- FALSE
+dance_desktop_log <- function(...) cat(format(Sys.time(), "%H:%M:%S"), "DANCE:", ..., "\n")
+if (isTRUE(getOption("dance.desktop")))
+  later::later(function() if (!dance_desktop_sessions$ever) {
+    dance_desktop_log("no window connected within 5 minutes; stopping")
+    shiny::stopApp()
+  }, 300)
 
 server <- function(input, output, session) {
   cat("===== DANCE SERVER STARTED =====\n")
   if (isTRUE(getOption("dance.desktop"))) {
     dance_desktop_sessions$n <- dance_desktop_sessions$n + 1L
+    dance_desktop_sessions$ever <- TRUE
+    dance_desktop_log("window opened;", dance_desktop_sessions$n, "open")
     session$onSessionEnded(function() {
       dance_desktop_sessions$n <- dance_desktop_sessions$n - 1L
-      later::later(function() if (dance_desktop_sessions$n <= 0L) shiny::stopApp(), 10)
+      dance_desktop_log("window closed;", dance_desktop_sessions$n, "open")
+      later::later(function() if (dance_desktop_sessions$n <= 0L) {
+        dance_desktop_log("no window open for 10 s; stopping")
+        shiny::stopApp()
+      }, 10)
+    })
+    observeEvent(input$dance_quit, {
+      dance_desktop_log("Quit DANCE pressed; stopping")
+      session$sendCustomMessage("dance_quit", list())
+      later::later(function() shiny::stopApp(), 0.5)
     })
   }
   for (f in DANCE_SERVER_FILES) dance_source(f, envir = environment())

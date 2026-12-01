@@ -110,13 +110,25 @@ in your browser from the Dock or Launchpad.
   is needed and your other R projects are not touched. Optional packages you
   decline are not offered again (delete `~/Library/Application Support/DANCE/declined`
   to be asked again). The versions installed are written to the log.
-- It starts DANCE on a free local port and opens it in your default browser.
-  Opening the app again while it runs brings that copy back instead of
-  starting a second one.
-- It runs in the background, without a Dock icon (DANCE itself is the browser
-  tab), and stops by itself 10 seconds after the last DANCE tab is closed (a
-  page reload does not stop it).
-- Messages go to `~/Library/Logs/DANCE.log`.
+- It starts DANCE on a free local port and opens it **in a window of its own**
+  (no tabs, no address bar) when Google Chrome, Microsoft Edge, Brave,
+  Chromium or Vivaldi is installed: that browser's "app" mode, with a profile
+  of its own so it never mixes with your browsing. Without one of them, it
+  opens as a tab in your default browser (Safari cannot open app windows). To
+  use the default browser anyway, create an empty file
+  `~/Library/Application Support/DANCE/use-default-browser`.
+- Opening the app again while it runs brings that copy's window back instead
+  of starting a second one.
+- It runs in the background, without a Dock icon of its own. **It stops**
+  - 10 seconds after its last window or tab is closed (a page reload does not
+    stop it);
+  - at once with **Quit DANCE** in the top bar;
+  - when the app window's browser is quit (Cmd+Q);
+  - if no window has connected within 5 minutes;
+
+  and when DANCE stops, its window is closed. Nothing is left running.
+- Messages go to `~/Library/Logs/DANCE.log`, including each window opening and
+  closing and why DANCE stopped.
 
 **Build it** (from the DANCE directory, on a Mac or on Linux):
 
@@ -382,7 +394,7 @@ Rscript tests/smoothing_export_test.R     # the smoothing step (B-spline, Fourie
 Rscript tests/excel_sheet_app_test.R      # choosing the sheet of an Excel file
 Rscript tests/fpca_rotation_app_test.R    # fPCA with and without VARIMAX, app against script
 Rscript tests/export_style_app_test.R     # exported figures follow the Plot style; legacy unchanged
-Rscript tests/macos_app_test.R            # builds DANCE.app and runs its launcher: start, reuse, stop
+Rscript tests/macos_app_test.R            # builds DANCE.app and runs its launcher: app window, reuse, every way of stopping
 Rscript -e 'testthat::test_dir("tests/testthat")'
 ```
 

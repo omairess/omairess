@@ -12,8 +12,9 @@
 #    (P2.2 / P21): a dialog lists each one with what it is for. The versions
 #    installed are written to the log. Optional packages the user declined are
 #    not offered again (delete <support>/declined to be asked again).
-# 4. DANCE starts on a free local port and opens in the default browser; it
-#    stops a few seconds after the last DANCE tab is closed (app.R).
+# 4. DANCE starts on a free local port and opens in an app window (Chrome,
+#    Edge, Brave, Chromium or Vivaldi), or in the default browser without one;
+#    it stops when its window closes (app.R, and the window watch below).
 # ==============================================================================
 args <- commandArgs(trailingOnly = TRUE)
 app_dir <- normalizePath(args[1]); support <- args[2]
@@ -87,13 +88,56 @@ if (length(miss_req) || length(miss_opt)) {
 
 # ---- start --------------------------------------------------------------------
 Sys.setenv(DANCE_NO_INSTALL = "1")          # app.R: nothing to ask here, it was asked above
-options(dance.desktop = TRUE)               # app.R: stop when the last tab closes
+options(dance.desktop = TRUE)               # app.R: stop when the last window closes
 port <- httpuv::randomPort()
+url <- sprintf("http://127.0.0.1:%d", port)
 running <- file.path(support, "running")
 writeLines(paste(Sys.getpid(), port), running)
-on.exit(unlink(running), add = TRUE)
 setwd(app_dir)
-cat("DANCE at http://127.0.0.1:", port, "\n", sep = "")
-shiny::runApp(app_dir, port = port, host = "127.0.0.1",
-              launch.browser = !identical(Sys.getenv("DANCE_NO_BROWSER"), "1"))
-unlink(running)
+cat("DANCE at ", url, "\n", sep = "")
+
+# THE WINDOW. With Chrome, Edge, Brave, Chromium or Vivaldi installed (the
+# launcher finds it and passes DANCE_APP_BROWSER), DANCE opens in that
+# browser's app mode: a window of its own, no tabs, no address bar, with a
+# profile of its own (<support>/window) so it never mixes with the user's
+# browsing. Its process is DANCE's: when DANCE stops the window is closed, and
+# when the window's browser is quit (Cmd+Q) DANCE stops. Without one of those
+# browsers, or with <support>/use-default-browser present, DANCE opens in the
+# default browser as a tab.
+browser_bin <- Sys.getenv("DANCE_APP_BROWSER")
+if (file.exists(file.path(support, "use-default-browser"))) browser_bin <- ""
+no_browser <- identical(Sys.getenv("DANCE_NO_BROWSER"), "1")
+win_pid <- NA_integer_
+alive <- function(pid) is.finite(pid) && isTRUE(tryCatch(tools::pskill(pid, 0L), error = function(e) FALSE))
+open_window <- function() {
+  if (no_browser) return(invisible())
+  if (nzchar(browser_bin) && file.exists(browser_bin)) {
+    prof <- file.path(support, "window")
+    args <- c(paste0("--app=", url), paste0("--user-data-dir=", prof), "--no-first-run",
+              "--no-default-browser-check", "--window-size=1440,920",
+              strsplit(Sys.getenv("DANCE_APP_BROWSER_ARGS"), " ", fixed = TRUE)[[1]])
+    pid <- suppressWarnings(system(sprintf("%s %s >/dev/null 2>&1 & echo $!", shQuote(browser_bin),
+                                           paste(shQuote(args[nzchar(args)]), collapse = " ")), intern = TRUE))
+    win_pid <<- suppressWarnings(as.integer(pid[length(pid)]))
+    cat(sprintf("Opened an app window with %s (process %s)\n", basename(browser_bin), win_pid))
+    writeLines(as.character(win_pid), file.path(support, "window.pid"))   # for the launcher's own clean-up
+    watch <- function() {
+      if (!alive(win_pid)) { cat(format(Sys.time(), "%H:%M:%S"), "DANCE: the window's browser quit; stopping\n")
+                             shiny::stopApp(); return(invisible()) }
+      later::later(watch, 2)
+    }
+    later::later(watch, 5)
+  } else {
+    cat("Opening in the default browser\n")
+    utils::browseURL(url)
+  }
+}
+later::later(open_window, 0.5)               # once the server is listening
+
+tryCatch(shiny::runApp(app_dir, port = port, host = "127.0.0.1", launch.browser = FALSE),
+         finally = {
+           unlink(running)
+           if (alive(win_pid)) { tools::pskill(win_pid); cat("Closed the DANCE window\n") }
+           unlink(file.path(support, "window.pid"))
+           cat(format(Sys.time(), "%H:%M:%S"), "DANCE: stopped\n")
+         })

@@ -338,3 +338,7 @@ pre, .shiny-text-output.shiny-bound-output pre, pre.shiny-text-output {
 .dance-plot-style-control { margin: 18px 22px 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .dance-plot-style-control .control-label { color: var(--ink-soft); font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; }
 .dance-plot-style-control .radio label { color: var(--ink); font-size: 13px; }
+
+/* the macOS app's "Quit DANCE" in the header */
+.skin-blue .main-header .navbar .dance-quit > a { color: #fff; font-weight: 700; padding: 15px 18px; }
+.skin-blue .main-header .navbar .dance-quit > a:hover { background: rgba(255, 255, 255, 0.18); }
