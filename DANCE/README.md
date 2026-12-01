@@ -83,11 +83,22 @@ in your browser from the Dock or Launchpad.
    `.pkg` for your Mac: Apple silicon or Intel). Homebrew's R works too.
 2. Unzip `DANCE-macOS.zip` (or open `DANCE.dmg`) and drag `DANCE.app` into
    **Applications**.
-3. The first time only: **right-click DANCE.app, choose Open, then Open**. The
-   app is not signed with an Apple developer certificate, so a plain
-   double-click is refused the first time ("cannot be verified"); after that,
-   it opens normally. (Alternatively: System Settings, Privacy & Security,
-   *Open Anyway*.)
+3. The first time only, let macOS open it. The app is not signed and
+   notarised with an Apple developer certificate, so macOS refuses the first
+   opening ("Apple could not verify DANCE..."). Click **Done** (not *Move to
+   Bin*), then either:
+   - **System Settings, Privacy & Security**: scroll to *Security*, where
+     "DANCE" was blocked to protect your Mac, click **Open Anyway**, confirm,
+     and open DANCE again (click *Open*). The button shows for about an hour
+     after the refused attempt; or
+   - in **Terminal**: `xattr -dr com.apple.quarantine /Applications/DANCE.app`,
+     which removes the "downloaded from the internet" mark, then open it as
+     usual.
+
+   Once is enough; macOS remembers. (On macOS 14 and earlier, right-click,
+   *Open*, *Open* also works; macOS 15 removed that.) An app built on the Mac
+   itself with `tools/macos/build_app.sh` carries no download mark, so it opens
+   without this step.
 
 **What it does when opened**
 
