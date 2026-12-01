@@ -16,6 +16,16 @@ local({
   if (!is.na(f)) eval(parse(f, encoding = "UTF-8"), envir = globalenv())
 })
 
+# THE LOOK (www/dance-theme.css: colours, type, corners, shadows; display only).
+# www/ is served under a fixed prefix so the stylesheet and its bundled fonts
+# are found whether the app was started from DANCE/ or from the repository root.
+local({
+  cand <- c(if (exists("dance_dir", mode = "function")) tryCatch(dance_dir("www"), error = function(e) NA),
+            "www", "DANCE/www", "../www")
+  d <- cand[!is.na(cand) & dir.exists(cand)][1]
+  if (!is.na(d)) shiny::addResourcePath("dance-assets", normalizePath(d))
+})
+
 ui_theme_css <- tags$head(
   tags$style(HTML("
     .content-wrapper, .right-side {
@@ -270,5 +280,6 @@ ui_theme_css <- tags$head(
       if (document.readyState !== 'loading') start();
       else document.addEventListener('DOMContentLoaded', start);
     })();
-  "))
+  ")),
+  tags$link(rel = "stylesheet", type = "text/css", href = "dance-assets/dance-theme.css")
 )
