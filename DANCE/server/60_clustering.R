@@ -1972,12 +1972,13 @@
     # Determine the height at which to cut for k clusters
     cut_height <- hc$height[length(hc$height) - k + 1]
     par(mar = c(4, 4, 3, 1))
+    sc <- dance_base_plot_style(input$plot_style %||% "legacy")   # display only
     plot(hc, labels = FALSE, hang = -1,
          main = paste0("Dendrogram — ", res$linkage_method, " linkage (cut at k=", k, ")"),
          xlab = "Participants", ylab = "Height", sub = "")
-    abline(h = cut_height, col = "red", lty = 2, lwd = 1.5)
+    abline(h = cut_height, col = sc("red"), lty = 2, lwd = 1.5)
     legend("topright", legend = paste0("Cut height = ", round(cut_height, 3)),
-           col = "red", lty = 2, lwd = 1.5, bty = "n")
+           col = sc("red"), lty = 2, lwd = 1.5, bty = "n")
   })
 
   # Optimization tab dendrogram
@@ -1987,6 +1988,7 @@
     req(opt$method == "hierarchical", !is.null(opt$hc_obj))
     hc <- opt$hc_obj
     par(mar = c(4, 4, 3, 1))
+    dance_base_plot_style(input$plot_style %||% "legacy")   # display only
     plot(hc, labels = FALSE, hang = -1,
          main = paste0("Full Dendrogram — ", if(!is.null(input$opt_hclust_linkage)) input$opt_hclust_linkage else "ward.D2", " linkage"),
          xlab = "Participants", ylab = "Height", sub = "")

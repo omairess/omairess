@@ -333,3 +333,8 @@ pre, .shiny-text-output.shiny-bound-output pre, pre.shiny-text-output {
 
 /* plot cards breathe a little */
 .shiny-plot-output, .html-widget-output { border-radius: 12px; }
+
+/* ---- the "Plot style" control at the foot of the sidebar ------------------ */
+.dance-plot-style-control { margin: 18px 22px 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.dance-plot-style-control .control-label { color: var(--ink-soft); font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; }
+.dance-plot-style-control .radio label { color: var(--ink); font-size: 13px; }

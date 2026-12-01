@@ -359,7 +359,13 @@ ui <- dashboardPage(
                icon = icon("project-diagram")),
 
       menuItem("Data Export", tabName = "export", icon = icon("download"))
-    )
+    ),
+    # how plots are drawn: display only (www/dance-plot-style.js and
+    # dance_base_plot_style() in server/02b_helpers_palette.R)
+    tags$div(class = "dance-plot-style-control",
+      radioButtons("plot_style", "Plot style",
+                   choices = c("Legacy (default)" = "legacy", "Restyled" = "restyled"),
+                   selected = "legacy"))
   ),
 
   dashboardBody(

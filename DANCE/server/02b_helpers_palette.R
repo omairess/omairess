@@ -208,3 +208,58 @@ DANCE_SERIES2 <- unname(DANCE_GROUP_COLORS[2])
 # Deliberately a dark red rather than plotly's 'red', which at the palette's
 # pink is close enough to read as a category.
 DANCE_ALERT <- "#a3261f"
+
+# ==============================================================================
+# PLOT STYLE: "legacy" (the default, the colours above as they are) or
+# "restyled" (the same colours softened to the app's pastel look). DISPLAY ONLY:
+# no value, order or group assignment changes, and the exported script and the
+# report are not affected.
+#
+# The rule, applied to every colour a plot draws (www/dance-plot-style.js does
+# the same for the interactive plots, in the browser):
+#   * white and transparent stay as they are;
+#   * near-greys (saturation < 0.12): dark ones become the app's ink
+#     (hsl 232, 20%, 36%), lighter ones a lavender-grey of similar lightness;
+#   * already-light colours (lightness > 0.82) keep their lightness, with the
+#     saturation capped at 0.6;
+#   * every other colour keeps its HUE, with saturation brought into
+#     [0.42, 0.62] and lightness into [0.56, 0.68] -- softer, but each group
+#     keeps its own hue, so groups stay told apart as before.
+# Alpha is kept.
+# ==============================================================================
+dance_soften_color <- function(col) {
+  if (!length(col)) return(col)
+  out <- col
+  ok <- !is.na(col) & nzchar(col) & !tolower(col) %in% c("transparent", "none")
+  if (!any(ok)) return(out)
+  m <- grDevices::col2rgb(col[ok], alpha = TRUE) / 255
+  soft <- vapply(seq_len(ncol(m)), function(j) {
+    r <- m[1, j]; g <- m[2, j]; b <- m[3, j]; a <- m[4, j]
+    if (r >= 0.98 && g >= 0.98 && b >= 0.98) return(grDevices::rgb(r, g, b, a))
+    mx <- max(r, g, b); mn <- min(r, g, b); l <- (mx + mn) / 2; d <- mx - mn
+    s <- if (d == 0) 0 else d / (1 - abs(2 * l - 1))
+    h <- if (d == 0) 0 else if (mx == r) 60 * (((g - b) / d) %% 6) else if (mx == g) 60 * ((b - r) / d + 2) else 60 * ((r - g) / d + 4)
+    if (s < 0.12) {
+      if (l < 0.35) { h <- 232; s <- 0.20; l <- 0.36 } else { h <- 245; s <- 0.14; l <- min(0.85, 0.35 + 0.6 * l) }
+    } else if (l > 0.82) {
+      s <- min(s, 0.6)
+    } else {
+      s <- min(0.62, max(0.42, 0.75 * s)); l <- min(0.68, max(0.56, l + 0.12))
+    }
+    cc <- (1 - abs(2 * l - 1)) * s; x <- cc * (1 - abs((h / 60) %% 2 - 1)); m0 <- l - cc / 2
+    rgb3 <- switch(as.character(floor(h / 60) %% 6), "0" = c(cc, x, 0), "1" = c(x, cc, 0), "2" = c(0, cc, x),
+                   "3" = c(0, x, cc), "4" = c(x, 0, cc), "5" = c(cc, 0, x))
+    grDevices::rgb(rgb3[1] + m0, rgb3[2] + m0, rgb3[3] + m0, a)
+  }, character(1))
+  out[ok] <- soft
+  out
+}
+
+# The colour function and the axes for a base-R plot in the chosen style: call
+# it before plotting, and pass every colour through the function it returns.
+dance_base_plot_style <- function(style = "legacy") {
+  if (!identical(style, "restyled")) return(identity)
+  graphics::par(fg = "#9a98b8", col.axis = "#6c7192", col.lab = "#363b57", col.main = "#363b57",
+                bty = "l", family = "sans", las = 1)
+  dance_soften_color
+}

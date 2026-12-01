@@ -51,6 +51,8 @@
       hour_labels <- get_hour_labels()
       # For calculations, use normalized 0-1
       time_points <- seq(0, 1, length.out = n_time)
+      # "Plot style" (display only): legacy colours, or the same softened
+      sc <- dance_base_plot_style(input$plot_style %||% "legacy")
       
       if(!is.null(values$group_labels) && length(unique(values$group_labels)) > 1) {
         # Plot with groups
@@ -61,7 +63,7 @@
         colors <- unname(dance_group_colors(groups)[groups])
         
         matplot(time_points_plot, t(values$data), type = "l", 
-                col = rgb(0.5, 0.5, 0.5, 0.1), lty = 1,
+                col = sc(rgb(0.5, 0.5, 0.5, 0.1)), lty = 1,
                 xlab = time_label, ylab = "Value", 
                 main = paste("Raw Functional Data (", n_subj, "subjects,", 
                              n_groups, "groups)"),
@@ -84,19 +86,19 @@
           group_idx <- which(values$group_labels == groups[i])
           if(length(group_idx) > 0) {
             group_mean <- colMeans(values$data[group_idx, , drop = FALSE], na.rm = TRUE)
-            lines(time_points_plot, group_mean, col = colors[i], lwd = 3)
+            lines(time_points_plot, group_mean, col = sc(colors[i]), lwd = 3)
           }
         }
         
-        legend("topright", legend = groups, col = colors, lwd = 3)
+        legend("topright", legend = groups, col = sc(colors), lwd = 3, bty = if (identical(input$plot_style, "restyled")) "n" else "o")
       } else {
         # Plot without groups
         matplot(time_points_plot, t(values$data), type = "l", 
-                col = rgb(0.5, 0.5, 0.5, 0.3), lty = 1,
+                col = sc(rgb(0.5, 0.5, 0.5, 0.3)), lty = 1,
                 xlab = time_label, ylab = "Value", 
                 main = paste("Raw Functional Data (", n_subj, "subjects)"))
-        lines(time_points_plot, colMeans(values$data, na.rm = TRUE), col = "red", lwd = 3)
-        legend("topright", legend = "Mean", col = "red", lwd = 3)
+        lines(time_points_plot, colMeans(values$data, na.rm = TRUE), col = sc("red"), lwd = 3)
+        legend("topright", legend = "Mean", col = sc("red"), lwd = 3, bty = if (identical(input$plot_style, "restyled")) "n" else "o")
       }
     }, error = function(e) {
       plot(1, type = "n", xlab = "", ylab = "", main = paste("Error:", e$message))

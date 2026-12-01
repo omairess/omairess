@@ -281,5 +281,6 @@ ui_theme_css <- tags$head(
       else document.addEventListener('DOMContentLoaded', start);
     })();
   ")),
-  tags$link(rel = "stylesheet", type = "text/css", href = "dance-assets/dance-theme.css")
+  tags$link(rel = "stylesheet", type = "text/css", href = "dance-assets/dance-theme.css"),
+  tags$script(src = "dance-assets/dance-plot-style.js")
 )
