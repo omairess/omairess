@@ -395,8 +395,22 @@ ui <- dashboardPage(
 # lines of analysis code: helpers defined in one file (the clock-time helpers,
 # the cosinor fitters, the warping functions) are visible to every other file,
 # exactly as when each app was a single script.
+# Run as the macOS app (tools/macos: the launcher sets options(dance.desktop =
+# TRUE)), DANCE stops once the last browser tab has been closed for 10 seconds,
+# so closing the window ends the program and a page reload does not. Run any
+# other way, nothing here applies.
+dance_desktop_sessions <- new.env()
+dance_desktop_sessions$n <- 0L
+
 server <- function(input, output, session) {
   cat("===== DANCE SERVER STARTED =====\n")
+  if (isTRUE(getOption("dance.desktop"))) {
+    dance_desktop_sessions$n <- dance_desktop_sessions$n + 1L
+    session$onSessionEnded(function() {
+      dance_desktop_sessions$n <- dance_desktop_sessions$n - 1L
+      later::later(function() if (dance_desktop_sessions$n <= 0L) shiny::stopApp(), 10)
+    })
+  }
   for (f in DANCE_SERVER_FILES) dance_source(f, envir = environment())
   cat("===== DANCE SERVER SETUP COMPLETE =====\n")
 }

@@ -1048,18 +1048,19 @@
     content = function(file) {
       tryCatch({
         png(file, width = 800, height = 600)
+        sc <- dance_base_plot_style(input$plot_style %||% "legacy")   # "Plot style" (display only)
         
         if(!is.null(values$warping_results) && !is.null(values$warping_results$warp_functions)) {
           warp_functions <- values$warping_results$warp_functions
           time_points <- values$warping_results$time_points
           
           matplot(time_points, warp_functions[,1:min(30, ncol(warp_functions))], 
-                  type = "l", col = dance_group_rgba(DANCE_SERIES1, 0.30), lty = 1,
+                  type = "l", col = sc(dance_group_rgba(DANCE_SERIES1, 0.30)), lty = 1,
                   xlab = "Original Time", ylab = "Warped Time",
                   main = "Time Warping Functions")
-          lines(c(0,1), c(0,1), col = DANCE_NEUTRAL, lwd = 2, lty = 2)
+          lines(c(0,1), c(0,1), col = sc(DANCE_NEUTRAL), lwd = 2, lty = 2)
           legend("topleft", legend = c("Individual", "Identity"), 
-                 col = c(DANCE_SERIES1, DANCE_NEUTRAL), lty = c(1, 2), lwd = c(1, 2))
+                 col = sc(c(DANCE_SERIES1, DANCE_NEUTRAL)), lty = c(1, 2), lwd = c(1, 2))
         } else {
           plot(1, type = "n", xlab = "", ylab = "", 
                main = "No warping functions available")
@@ -1081,6 +1082,7 @@
     content = function(file) {
       tryCatch({
         png(file, width = 800, height = 600)
+        sc <- dance_base_plot_style(input$plot_style %||% "legacy")   # "Plot style" (display only)
         
         if(!is.null(values$fd_obj)) {
           time_points <- seq(0, 1, length.out = 100)
@@ -1090,17 +1092,17 @@
           
           # Original curves
           matplot(time_points, orig_curves[,1:min(30, ncol(orig_curves))], 
-                  type = "l", col = rgb(1, 0.4, 0.4, 0.3), lty = 1,
+                  type = "l", col = sc(rgb(1, 0.4, 0.4, 0.3)), lty = 1,
                   xlab = "Time", ylab = "Value", main = "Original Curves")
-          lines(time_points, rowMeans(orig_curves), col = "darkred", lwd = 3)
+          lines(time_points, rowMeans(orig_curves), col = sc("darkred"), lwd = 3)
           
           # Aligned curves
           if(!is.null(values$warping_results) && !is.null(values$warping_results$registered_curves)) {
             aligned_curves <- values$warping_results$registered_curves
             matplot(time_points, aligned_curves[,1:min(30, ncol(aligned_curves))], 
-                    type = "l", col = rgb(0.4, 0.4, 1, 0.3), lty = 1,
+                    type = "l", col = sc(rgb(0.4, 0.4, 1, 0.3)), lty = 1,
                     xlab = "Time", ylab = "Value", main = "Aligned Curves")
-            lines(time_points, rowMeans(aligned_curves), col = "darkblue", lwd = 3)
+            lines(time_points, rowMeans(aligned_curves), col = sc("darkblue"), lwd = 3)
           } else {
             plot(1, type = "n", main = "No aligned curves available")
           }

@@ -72,6 +72,54 @@ if any of these were missing):
 | `glmmTMB` | residual correlation structures — AR(1) and continuous-time OU |
 | `gridExtra`, `viridis` | plot export, continuous colour scales |
 
+## macOS app
+
+DANCE can be installed as an ordinary Mac application, `DANCE.app`, that opens
+in your browser from the Dock or Launchpad.
+
+**Install**
+
+1. Install R from CRAN, once: <https://cloud.r-project.org/bin/macosx/> (the
+   `.pkg` for your Mac: Apple silicon or Intel). Homebrew's R works too.
+2. Unzip `DANCE-macOS.zip` (or open `DANCE.dmg`) and drag `DANCE.app` into
+   **Applications**.
+3. The first time only: **right-click DANCE.app, choose Open, then Open**. The
+   app is not signed with an Apple developer certificate, so a plain
+   double-click is refused the first time ("cannot be verified"); after that,
+   it opens normally. (Alternatively: System Settings, Privacy & Security,
+   *Open Anyway*.)
+
+**What it does when opened**
+
+- It finds R. If R is not installed, it says so and offers the CRAN page.
+- It lists the R packages DANCE needs that are missing, each with what it is
+  for, and installs them **only if you click Install**, as the app itself does
+  (see above). They go into your own library,
+  `~/Library/Application Support/DANCE/library`, so no administrator password
+  is needed and your other R projects are not touched. Optional packages you
+  decline are not offered again (delete `~/Library/Application Support/DANCE/declined`
+  to be asked again). The versions installed are written to the log.
+- It starts DANCE on a free local port and opens it in your default browser.
+  Opening the app again while it runs brings that copy back instead of
+  starting a second one.
+- It stops by itself 10 seconds after the last DANCE tab is closed (a page
+  reload does not stop it).
+- Messages go to `~/Library/Logs/DANCE.log`.
+
+**Build it** (from the DANCE directory, on a Mac or on Linux):
+
+```bash
+bash tools/macos/build_app.sh            # -> dist/DANCE.app and dist/DANCE-macOS.zip
+```
+
+On a Mac the same command also makes `dist/DANCE.dmg`. Rebuild after updating
+DANCE: the bundle carries a copy of the app (`app.R`, `server/`, `ui/`,
+`www/`). The icon's source is `tools/macos/icon/`.
+
+The app uses the R installed on the Mac; it does not carry its own copy of R.
+A fully self-contained app (R included) has to be built on a Mac, since R's
+macOS binaries have to be relocated and signed there.
+
 ## The tabs
 
 **Shared pipeline — do these once**
@@ -321,6 +369,8 @@ Rscript tests/p19_import_cyclic_app_test.R  # decimal commas and text cells at i
 Rscript tests/smoothing_export_test.R     # the smoothing step (B-spline, Fourier, real time), app against script
 Rscript tests/excel_sheet_app_test.R      # choosing the sheet of an Excel file
 Rscript tests/fpca_rotation_app_test.R    # fPCA with and without VARIMAX, app against script
+Rscript tests/export_style_app_test.R     # exported figures follow the Plot style; legacy unchanged
+Rscript tests/macos_app_test.R            # builds DANCE.app and runs its launcher: start, reuse, stop
 Rscript -e 'testthat::test_dir("tests/testthat")'
 ```
 

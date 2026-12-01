@@ -370,6 +370,7 @@
     filename = function() paste0("all_plots_", Sys.Date(), ".pdf"),
     content = function(file) {
       pdf(file, width = 10, height = 8)
+      dance_base_plot_style(input$plot_style %||% "legacy")   # "Plot style" (display only)
       
       if(!is.null(values$data)) {
         plot(1:10, main = "Plots export not fully implemented")
@@ -384,26 +385,28 @@
     filename = function() paste0("fanova_plots_", Sys.Date(), ".pdf"),
     content = function(file) {
       pdf(file, width = 10, height = 8)
+      # the figures follow the "Plot style" chosen in the sidebar (display only)
+      sc <- dance_base_plot_style(input$plot_style %||% "legacy")
       
       if(!is.null(values$fanova_results)) {
         res <- values$fanova_results
         par(mfrow = c(2, 2))
         
         matplot(res$time_points, res$group_means, type = "l", 
-                col = 1:res$n_groups, lwd = 2,
+                col = sc(1:res$n_groups), lwd = 2,
                 xlab = "Time", ylab = "Value",
                 main = "Group Mean Functions")
-        legend("topright", legend = res$groups, col = 1:res$n_groups, lty = 1, lwd = 2)
+        legend("topright", legend = res$groups, col = sc(1:res$n_groups), lty = 1, lwd = 2)
         
-        plot(res$time_points, res$F_stat, type = "l", col = "blue", lwd = 2,
+        plot(res$time_points, res$F_stat, type = "l", col = sc("blue"), lwd = 2,
              xlab = "Time", ylab = "F-statistic",
              main = "Pointwise F-statistics")
         
-        plot(res$time_points, res$p_values_adjusted, type = "l", col = "darkgreen", lwd = 2,
+        plot(res$time_points, res$p_values_adjusted, type = "l", col = sc("darkgreen"), lwd = 2,
              xlab = "Time", ylab = "p-value", log = "y",
              main = "Adjusted p-values")
         
-        plot(res$time_points, res$eta_squared, type = "l", col = "purple", lwd = 2,
+        plot(res$time_points, res$eta_squared, type = "l", col = sc("purple"), lwd = 2,
              xlab = "Time", ylab = "η²",
              main = "Effect Size (η²)")
       }
@@ -416,6 +419,7 @@
     filename = function() paste0("pairwise_plots_", Sys.Date(), ".pdf"),
     content = function(file) {
       pdf(file, width = 10, height = 8)
+      sc <- dance_base_plot_style(input$plot_style %||% "legacy")   # "Plot style" (display only)
       
       if(!is.null(values$pairwise_results)) {
         par(mfrow = c(2, 2))
@@ -424,13 +428,13 @@
           pair_result <- values$pairwise_results$results[[pair_name]]
           time_points <- values$pairwise_results$time_points
           
-          plot(time_points, pair_result$mean_diff, type = "l", col = "blue", lwd = 2,
+          plot(time_points, pair_result$mean_diff, type = "l", col = sc("blue"), lwd = 2,
                xlab = "Time", ylab = "Mean Difference",
                main = pair_name)
-          abline(h = 0, lty = 2)
+          abline(h = 0, lty = 2, col = sc("black"))
           
-          lines(time_points, pair_result$ci_lower, col = "lightblue", lty = 2)
-          lines(time_points, pair_result$ci_upper, col = "lightblue", lty = 2)
+          lines(time_points, pair_result$ci_lower, col = sc("lightblue"), lty = 2)
+          lines(time_points, pair_result$ci_upper, col = sc("lightblue"), lty = 2)
         }
       }
       

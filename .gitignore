@@ -2,3 +2,6 @@
 # regenerable, so they are not committed.
 *.zip
 Rplots.pdf
+
+# macOS app builds (DANCE/tools/macos/build_app.sh) -- regenerable
+DANCE/dist/
