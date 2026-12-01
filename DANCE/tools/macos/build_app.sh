@@ -43,6 +43,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- A background app: no Dock icon. The launcher is a script, which never
+       checks in with the Dock the way a compiled app does, so a Dock icon
+       would bounce for as long as DANCE runs. DANCE itself is in the browser;
+       closing its tab stops it. -->
+  <key>LSUIElement</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHumanReadableCopyright</key><string>DANCE: Direct Analysis of multivariate Nonlinear and Circadian Effects in R</string>
 </dict>

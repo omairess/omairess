@@ -113,8 +113,9 @@ in your browser from the Dock or Launchpad.
 - It starts DANCE on a free local port and opens it in your default browser.
   Opening the app again while it runs brings that copy back instead of
   starting a second one.
-- It stops by itself 10 seconds after the last DANCE tab is closed (a page
-  reload does not stop it).
+- It runs in the background, without a Dock icon (DANCE itself is the browser
+  tab), and stops by itself 10 seconds after the last DANCE tab is closed (a
+  page reload does not stop it).
 - Messages go to `~/Library/Logs/DANCE.log`.
 
 **Build it** (from the DANCE directory, on a Mac or on Linux):
