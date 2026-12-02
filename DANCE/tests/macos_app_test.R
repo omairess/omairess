@@ -111,6 +111,13 @@ if (!is.na(chrome)) {
   wpid <- as.integer(sub(".*\\(process ([0-9]+) ?\\).*", "\\1", tail(grep("Opened an app window", lg, value = TRUE), 1)))
   chk(length(wpid) == 1 && any(grepl("window opened; 1 open", lg)),
       "DANCE opens in its own app window, which connects", "the app window did not open or connect")
+  # REGRESSION: on macOS the window search once failed, and DANCE took its own
+  # open window for closed and stopped 4 s after starting. With the window
+  # open, it must still be running half a minute later.
+  chk(!any(grepl("process NA", lg)), "the window's process is found", "the window's process was not found")
+  Sys.sleep(30)
+  chk(file.exists(run_file) && !any(grepl("stopping", readLines(logf, warn = FALSE))),
+      "with its window open, DANCE is still running 30 s later", "DANCE stopped although its window was open")
   if (length(wpid) == 1 && is.finite(wpid)) tools::pskill(wpid)        # the user quits the window's browser
   r <- wait_exit(lo2)
   chk(identical(r$code, "EXIT 0") && any(grepl("the window's browser quit; stopping", readLines(logf, warn = FALSE))),

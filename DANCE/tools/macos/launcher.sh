@@ -90,6 +90,7 @@ if command -v caffeinate >/dev/null 2>&1; then caffeinate -i -w "$RPID" >/dev/nu
 cleanup() {
   kill "$RPID" 2>/dev/null
   if [ -f "$SUPPORT/window.pid" ]; then kill "$(cat "$SUPPORT/window.pid")" 2>/dev/null; fi
+  pkill -f "[u]ser-data-dir=$SUPPORT/window" 2>/dev/null   # every process of DANCE's window
   rm -f "$SUPPORT/running" "$SUPPORT/window.pid"
   exit 0
 }

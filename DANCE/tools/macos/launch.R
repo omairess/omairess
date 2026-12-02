@@ -108,11 +108,28 @@ browser_bin <- Sys.getenv("DANCE_APP_BROWSER")
 if (file.exists(file.path(support, "use-default-browser"))) browser_bin <- ""
 no_browser <- identical(Sys.getenv("DANCE_NO_BROWSER"), "1")
 win_pid <- NA_integer_
-alive <- function(pid) is.finite(pid) && isTRUE(tryCatch(tools::pskill(pid, 0L), error = function(e) FALSE))
+prof <- file.path(support, "window")
+# THE WINDOW'S PROCESSES are found by the profile directory only DANCE uses
+# (it is on every one of their command lines). Not by one process id: Chrome
+# can replace its first process while starting. The pattern must not begin
+# with "-", or pgrep reads it as an option -- which, on macOS, made every
+# search fail and DANCE take its own window for closed.
+# The pattern is written "[u]ser-data-dir=": pgrep runs inside a shell whose
+# own command line holds the pattern, and "[u]" keeps that shell from matching
+# itself (otherwise the window would never be seen to close).
+prof_pattern <- paste0("[u]ser-data-dir=", prof)
+window_pids <- function() {
+  out <- suppressWarnings(tryCatch(system2("pgrep", c("-f", shQuote(prof_pattern)), stdout = TRUE, stderr = FALSE),
+                                   error = function(e) character(0)))
+  out <- suppressWarnings(as.integer(out)); out[is.finite(out) & out != Sys.getpid()]
+}
+close_window <- function() {
+  p <- window_pids()
+  if (length(p)) { tools::pskill(p); cat("Closed the DANCE window\n") }
+}
 open_window <- function() {
   if (no_browser) return(invisible())
   if (nzchar(browser_bin) && file.exists(browser_bin)) {
-    prof <- file.path(support, "window")
     args <- c(paste0("--app=", url), paste0("--user-data-dir=", prof), "--no-first-run",
               "--no-default-browser-check", "--window-size=1440,920",
               strsplit(Sys.getenv("DANCE_APP_BROWSER_ARGS"), " ", fixed = TRUE)[[1]])
@@ -120,30 +137,32 @@ open_window <- function() {
     if (identical(Sys.info()[["sysname"]], "Darwin")) {
       # Through LaunchServices ("open -n"), so the window is the browser's own
       # app -- focused, in the Dock, and not counted as part of the background
-      # DANCE.app (whose processes macOS may throttle). Its main process is then
-      # found by the profile only DANCE uses.
+      # DANCE.app (whose processes macOS may throttle).
       bundle <- dirname(dirname(dirname(browser_bin)))            # .../Google Chrome.app
       system2("open", c("-n", "-a", shQuote(bundle), "--args", shQuote(args)))
-      pid <- character(0)
-      for (i in 1:30) {
-        pid <- suppressWarnings(system2("pgrep", c("-o", "-f", shQuote(paste0("--user-data-dir=", prof))),
-                                        stdout = TRUE, stderr = FALSE))
-        if (length(pid)) break
-        Sys.sleep(0.5)
-      }
     } else {
-      pid <- suppressWarnings(system(sprintf("%s %s >/dev/null 2>&1 & echo $!", shQuote(browser_bin),
-                                             paste(shQuote(args), collapse = " ")), intern = TRUE))
+      system(sprintf("%s %s >/dev/null 2>&1 &", shQuote(browser_bin), paste(shQuote(args), collapse = " ")))
     }
-    win_pid <<- suppressWarnings(as.integer(pid[length(pid)]))
+    pid <- integer(0)
+    for (i in 1:30) { pid <- window_pids(); if (length(pid)) break; Sys.sleep(0.5) }
+    win_pid <<- if (length(pid)) min(pid) else NA_integer_
     cat(sprintf("Opened an app window with %s (process %s)\n", basename(browser_bin), win_pid))
     writeLines(as.character(win_pid), file.path(support, "window.pid"))   # for the launcher's own clean-up
+    # The window's browser quit (Cmd+Q): none of its processes is left. Only
+    # once the window has been seen, after a 20-second start, and on two
+    # checks in a row; if it is never seen, nothing is stopped this way (the
+    # window closing still stops DANCE, app.R).
+    seen <- length(pid) > 0; misses <- 0L
     watch <- function() {
-      if (!alive(win_pid)) { cat(format(Sys.time(), "%H:%M:%S"), "DANCE: the window's browser quit; stopping\n")
-                             shiny::stopApp(); return(invisible()) }
-      later::later(watch, 2)
+      n <- length(window_pids())
+      if (n) { seen <<- TRUE; misses <<- 0L } else if (seen) misses <<- misses + 1L
+      if (seen && misses >= 2L) {
+        cat(format(Sys.time(), "%H:%M:%S"), "DANCE: the window's browser quit; stopping\n")
+        shiny::stopApp(); return(invisible())
+      }
+      later::later(watch, 3)
     }
-    later::later(watch, 5)
+    later::later(watch, 20)
   } else {
     cat("Opening in the default browser\n")
     utils::browseURL(url)
@@ -154,7 +173,7 @@ later::later(open_window, 0.5)               # once the server is listening
 tryCatch(shiny::runApp(app_dir, port = port, host = "127.0.0.1", launch.browser = FALSE),
          finally = {
            unlink(running)
-           if (alive(win_pid)) { tools::pskill(win_pid); cat("Closed the DANCE window\n") }
+           if (nzchar(browser_bin)) close_window()
            unlink(file.path(support, "window.pid"))
            cat(format(Sys.time(), "%H:%M:%S"), "DANCE: stopped\n")
          })
