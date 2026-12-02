@@ -48,6 +48,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
        would bounce for as long as DANCE runs. DANCE itself is in the browser;
        closing its tab stops it. -->
   <key>LSUIElement</key><true/>
+  <!-- ... and a background app is what App Nap throttles: R would be slowed
+       down whenever DANCE has no window of its own in front, which is always. -->
+  <key>NSAppSleepDisabled</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHumanReadableCopyright</key><string>DANCE: Direct Analysis of multivariate Nonlinear and Circadian Effects in R</string>
 </dict>

@@ -438,8 +438,11 @@ server <- function(input, output, session) {
       later::later(function() shiny::stopApp(), 0.5)
     })
   }
+  dance_t0 <- Sys.time()
   for (f in DANCE_SERVER_FILES) dance_source(f, envir = environment())
   cat("===== DANCE SERVER SETUP COMPLETE =====\n")
+  if (isTRUE(getOption("dance.desktop")))
+    dance_desktop_log(sprintf("window ready in %.1f s", as.numeric(difftime(Sys.time(), dance_t0, units = "secs"))))
 }
 
 shinyApp(ui = ui, server = server)

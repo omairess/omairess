@@ -127,8 +127,10 @@ in your browser from the Dock or Launchpad.
   - if no window has connected within 5 minutes;
 
   and when DANCE stops, its window is closed. Nothing is left running.
+- It is exempt from App Nap (macOS's throttling of apps running in the
+  background, which slowed R down) and keeps R marked as busy while it runs.
 - Messages go to `~/Library/Logs/DANCE.log`, including each window opening and
-  closing and why DANCE stopped.
+  closing, how long it took to be ready, and why DANCE stopped.
 
 **Build it** (from the DANCE directory, on a Mac or on Linux):
 

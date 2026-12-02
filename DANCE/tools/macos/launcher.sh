@@ -47,7 +47,7 @@ if [ -f "$SUPPORT/running" ]; then
   if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
     URL="http://127.0.0.1:$PORT"
     if [ -n "$APP_BROWSER" ] && [ "$(uname)" = "Darwin" ]; then
-      "$APP_BROWSER" --app="$URL" --user-data-dir="$SUPPORT/window" >/dev/null 2>&1 &
+      open -n -a "$(dirname "$(dirname "$(dirname "$APP_BROWSER")")")" --args --app="$URL" --user-data-dir="$SUPPORT/window"
     elif [ "$(uname)" = "Darwin" ]; then open "$URL"
     else echo "DANCE is running at $URL"; fi
     exit 0
@@ -81,6 +81,11 @@ fi
 } >> "$LOG"
 "$RSCRIPT" --vanilla "$RES/launch.R" "$RES/app" "$SUPPORT" >> "$LOG" 2>&1 &
 RPID=$!
+# R does every calculation. DANCE.app has no window of its own (it runs in the
+# background), and macOS's App Nap slows such apps down -- timers, CPU and disk
+# -- which made the app very slow. Info.plist opts out (NSAppSleepDisabled);
+# caffeinate also marks R as busy for as long as it runs.
+if command -v caffeinate >/dev/null 2>&1; then caffeinate -i -w "$RPID" >/dev/null 2>&1 & fi
 # stopped from outside (logout, Activity Monitor): stop R and close the window too
 cleanup() {
   kill "$RPID" 2>/dev/null

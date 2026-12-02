@@ -23,8 +23,9 @@ plist <- paste(readLines(file.path(app, "Contents", "Info.plist")), collapse = "
 chk(file.access(exe, 1) == 0 && grepl("<key>CFBundleExecutable</key><string>DANCE</string>", plist, fixed = TRUE) &&
       grepl("<key>CFBundleIconFile</key><string>DANCE</string>", plist, fixed = TRUE) &&
       file.exists(file.path(app, "Contents", "Resources", "DANCE.icns")) &&
-      grepl("<key>LSUIElement</key><true/>", plist, fixed = TRUE),
-    "an executable launcher, an Info.plist naming it, the icon, and no Dock icon (LSUIElement)",
+      grepl("<key>LSUIElement</key><true/>", plist, fixed = TRUE) &&
+      grepl("<key>NSAppSleepDisabled</key><true/>", plist, fixed = TRUE),
+    "an executable launcher, an Info.plist naming it, the icon, no Dock icon (LSUIElement) and no App Nap",
     "the bundle's launcher, Info.plist or icon is wrong")
 chk(identical(readBin(file.path(app, "Contents", "Resources", "DANCE.icns"), "raw", 4), charToRaw("icns")),
     "the icon is an icns file", "the icon is not an icns file")

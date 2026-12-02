@@ -116,8 +116,25 @@ open_window <- function() {
     args <- c(paste0("--app=", url), paste0("--user-data-dir=", prof), "--no-first-run",
               "--no-default-browser-check", "--window-size=1440,920",
               strsplit(Sys.getenv("DANCE_APP_BROWSER_ARGS"), " ", fixed = TRUE)[[1]])
-    pid <- suppressWarnings(system(sprintf("%s %s >/dev/null 2>&1 & echo $!", shQuote(browser_bin),
-                                           paste(shQuote(args[nzchar(args)]), collapse = " ")), intern = TRUE))
+    args <- args[nzchar(args)]
+    if (identical(Sys.info()[["sysname"]], "Darwin")) {
+      # Through LaunchServices ("open -n"), so the window is the browser's own
+      # app -- focused, in the Dock, and not counted as part of the background
+      # DANCE.app (whose processes macOS may throttle). Its main process is then
+      # found by the profile only DANCE uses.
+      bundle <- dirname(dirname(dirname(browser_bin)))            # .../Google Chrome.app
+      system2("open", c("-n", "-a", shQuote(bundle), "--args", shQuote(args)))
+      pid <- character(0)
+      for (i in 1:30) {
+        pid <- suppressWarnings(system2("pgrep", c("-o", "-f", shQuote(paste0("--user-data-dir=", prof))),
+                                        stdout = TRUE, stderr = FALSE))
+        if (length(pid)) break
+        Sys.sleep(0.5)
+      }
+    } else {
+      pid <- suppressWarnings(system(sprintf("%s %s >/dev/null 2>&1 & echo $!", shQuote(browser_bin),
+                                             paste(shQuote(args), collapse = " ")), intern = TRUE))
+    }
     win_pid <<- suppressWarnings(as.integer(pid[length(pid)]))
     cat(sprintf("Opened an app window with %s (process %s)\n", basename(browser_bin), win_pid))
     writeLines(as.character(win_pid), file.path(support, "window.pid"))   # for the launcher's own clean-up
