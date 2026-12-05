@@ -1,4 +1,4 @@
-# BioMas 1.3.6 — corrected mathematical core, original preliminary interface retained.
+# BioMas 1.3.7 — corrected mathematical core, original preliminary interface retained.
 # Based on Farimato(prelim).R supplied on 18 September 2026.
 # Published model defaults are distinguished from unvalidated composite choices.
 # options(biomas.launch=FALSE) loads definitions without launching the app.
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({library(shiny);library(shinydashboard);library(s
 # To load functions without launching: options(biomas.launch = FALSE); source(...)
 # Sources and assumptions are documented beside the relevant controls and in exports.
 
-FR_VERSION <- "BioMas 1.3.6"
+FR_VERSION <- "BioMas 1.3.7"
 FR_REFERENCES <- c(
   model_2021 = "https://doi.org/10.1016/j.trf.2021.04.006",
   model_2024jtb = "https://doi.org/10.1016/j.jtbi.2024.111851",
@@ -800,6 +800,144 @@ fr_combined_cells <- function(comparison, label = "Selected groups combined") {
   out
 }
 
+# Goodness of fit per subgroup and for the selected groups combined, plus tests
+# of whether the subgroups differ. Participants are the independent units:
+# - per-participant fit measures (summary-measures approach, Matthews et al.
+#   1990) are compared with the Kruskal-Wallis test;
+# - group-level measures (RMSE, MAE, bias, r, CCC on the group mean curve, CCC
+#   on individual ratings) are compared with a permutation test that shuffles
+#   participants between groups, keeping group sizes (Ernst 2004);
+# - 95% percentile CIs for the two CCCs come from a participant (cluster)
+#   bootstrap within each group (Field & Welsh 2007).
+# Group rows equal the value boxes with only that group selected; the total
+# row equals the value boxes with "groups combined".
+fr_group_fit <- function(comparison, scale = c("raw", "bounded"), B_perm = 1999L, B_boot = 999L,
+                         seed = 20240501L, conf = 0.95, total_label = "Total (selected groups combined)") {
+  scale <- match.arg(scale)
+  good <- comparison$observations[comparison$observations$exclusion == "", , drop = FALSE]
+  pcol <- paste0("pred_", scale)
+  pr <- comparison$cells[!duplicated(comparison$cells$time_h), c("time_h", pcol)]
+  d <- data.frame(group = as.character(good$group), subject = as.character(good$subject), time_h = good$time_h,
+    obs = good$value, pred = pr[[pcol]][match(good$time_h, pr$time_h)], stringsAsFactors = FALSE)
+  d <- d[is.finite(d$obs) & is.finite(d$pred), , drop = FALSE]
+  if (!nrow(d)) stop("No kept observations to summarise.", call. = FALSE)
+  groups <- sort(unique(d$group))
+  tt <- sort(unique(d$time_h)); d$ti <- match(d$time_h, tt); ptime <- pr[[pcol]][match(tt, pr$time_h)]
+  r_of <- function(p, o) if (length(o) < 2 || sd(p) < 1e-9 || sd(o) < 1e-9) NA_real_ else cor(p, o)
+  per_subject <- function(x) {
+    s <- split(x, x$subject)
+    data.frame(subject = names(s), group = vapply(s, function(z) z$group[1], ""),
+      n = vapply(s, nrow, 1L),
+      rmse = vapply(s, function(z) sqrt(mean((z$pred - z$obs)^2)), 1),
+      mae = vapply(s, function(z) mean(abs(z$pred - z$obs)), 1),
+      bias = vapply(s, function(z) mean(z$pred - z$obs), 1),
+      ccc = vapply(s, function(z) fr_ccc(z$pred, z$obs), 1), stringsAsFactors = FALSE, row.names = NULL)
+  }
+  direct <- function(x) {
+    o <- tapply(x$obs, x$ti, mean); p <- ptime[as.integer(names(o))]; o <- as.numeric(o); e <- p - o
+    ps <- per_subject(x)$ccc
+    c(participants = length(unique(x$subject)), observations = nrow(x), time_points = length(o),
+      rmse = sqrt(mean(e^2)), mae = mean(abs(e)), bias = mean(e), r = r_of(p, o), ccc_group = fr_ccc(p, o),
+      ccc_ind = fr_ccc(x$pred, x$obs), ccc_subj = if (any(is.finite(ps))) mean(ps[is.finite(ps)]) else NA_real_,
+      ccc_subj_n = sum(is.finite(ps)))
+  }
+  rows <- c(lapply(groups, function(g) direct(d[d$group == g, , drop = FALSE])), list(direct(d)))
+  fit <- data.frame(group = c(groups, total_label), do.call(rbind, rows), stringsAsFactors = FALSE, row.names = NULL)
+  fit$ccc_group_lo <- NA_real_; fit$ccc_group_hi <- NA_real_; fit$ccc_ind_lo <- NA_real_; fit$ccc_ind_hi <- NA_real_
+  ps <- per_subject(d)
+  q3 <- function(v) { v <- v[is.finite(v)]; if (!length(v)) rep(NA_real_, 3) else unname(quantile(v, c(.5, .25, .75), type = 7)) }
+  part <- do.call(rbind, lapply(c(groups, total_label), function(g) {
+    z <- if (g == total_label) ps else ps[ps$group == g, , drop = FALSE]
+    data.frame(group = g, participants = nrow(z),
+      rmse_median = q3(z$rmse)[1], rmse_q1 = q3(z$rmse)[2], rmse_q3 = q3(z$rmse)[3],
+      mae_median = q3(z$mae)[1], mae_q1 = q3(z$mae)[2], mae_q3 = q3(z$mae)[3],
+      bias_median = q3(z$bias)[1], bias_q1 = q3(z$bias)[2], bias_q3 = q3(z$bias)[3],
+      ccc_median = q3(z$ccc)[1], ccc_q1 = q3(z$ccc)[2], ccc_q3 = q3(z$ccc)[3], ccc_n = sum(is.finite(z$ccc)),
+      stringsAsFactors = FALSE)
+  }))
+  notes <- character()
+  tests <- data.frame(measure = character(), compared_as = character(), test = character(),
+    statistic = character(), df = numeric(), p = numeric(), participants = integer(), stringsAsFactors = FALSE)
+  within <- any(tapply(d$group, d$subject, function(g) length(unique(g))) > 1)
+  out <- list(fit = fit, participant = part, tests = tests, notes = notes,
+    settings = list(scale = scale, B_perm = B_perm, B_boot = B_boot, seed = seed, conf = conf))
+  if (length(groups) < 2) { out$notes <- "Only one group is selected; there is nothing to compare."; return(out) }
+  if (within) {
+    out$notes <- "Some participants appear in more than one group, so the group variable is not a between-subject variable. The tests and confidence intervals need each participant in exactly one group and were not computed."
+    return(out)
+  }
+  # Reproducible resampling without disturbing the session's random stream.
+  if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+    old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+    on.exit(assign(".Random.seed", old_seed, envir = globalenv()), add = TRUE)
+  } else on.exit(if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv()), add = TRUE)
+  set.seed(seed)
+  # Per-participant sums, so resampled group curves and CCCs need no data copies.
+  subj <- sort(unique(d$subject)); si <- match(d$subject, subj); nS <- length(subj); nT <- length(tt)
+  S <- matrix(0, nS, nT); C <- matrix(0, nS, nT)
+  for (k in seq_len(nrow(d))) { S[si[k], d$ti[k]] <- S[si[k], d$ti[k]] + d$obs[k]; C[si[k], d$ti[k]] <- C[si[k], d$ti[k]] + 1 }
+  M <- rowsum(cbind(1, d$pred, d$obs, d$pred^2, d$obs^2, d$pred * d$obs), si, reorder = TRUE)
+  sg <- d$group[match(subj, d$subject)]
+  from_sums <- function(s, cnt, m) {
+    has <- cnt > 0; o <- s[has] / cnt[has]; p <- ptime[has]; e <- p - o
+    n <- m[1]; mp <- m[2] / n; mo <- m[3] / n; den <- (m[4] / n - mp^2) + (m[5] / n - mo^2) + (mp - mo)^2
+    c(rmse = sqrt(mean(e^2)), mae = mean(abs(e)), bias = mean(e), r = r_of(p, o), ccc_group = fr_ccc(p, o),
+      ccc_ind = if (n < 2 || den < 1e-12) NA_real_ else 2 * (m[6] / n - mp * mo) / den)
+  }
+  by_group <- function(g) {
+    GS <- rowsum(S, g, reorder = TRUE); GC <- rowsum(C, g, reorder = TRUE); GM <- rowsum(M, g, reorder = TRUE)
+    t(vapply(seq_len(nrow(GS)), function(k) from_sums(GS[k, ], GC[k, ], GM[k, ]), numeric(6)))
+  }
+  n_g <- as.numeric(table(factor(sg, levels = groups)))
+  spread <- function(v) if (any(!is.finite(v))) NA_real_ else { m <- sum(n_g * v) / sum(n_g); sum(n_g * (v - m)^2) }
+  obs_stats <- by_group(sg); T_obs <- apply(obs_stats, 2, spread)
+  T_perm <- t(vapply(seq_len(B_perm), function(b) apply(by_group(sample(sg)), 2, spread), numeric(6)))
+  labels <- c(rmse = "RMSE", mae = "MAE", bias = "Bias (model - observed)", r = "Pearson r",
+    ccc_group = "CCC (group mean curve)", ccc_ind = "CCC (individual ratings)")
+  perm_rows <- lapply(names(labels), function(k) {
+    tp <- T_perm[, k]; tp <- tp[is.finite(tp)]
+    p <- if (!is.finite(T_obs[[k]]) || !length(tp)) NA_real_ else (1 + sum(tp >= T_obs[[k]] * (1 - 1e-10) - 1e-14)) / (length(tp) + 1)
+    v <- obs_stats[, k]
+    data.frame(measure = labels[[k]], compared_as = "Group-level value",
+      test = sprintf("Permutation of participants between groups (%d permutations)", length(tp)),
+      statistic = if (all(is.finite(v))) sprintf("range of group values %.3f to %.3f", min(v), max(v)) else "undefined in a group",
+      df = NA_real_, p = p, participants = nS, stringsAsFactors = FALSE)
+  })
+  kw_labels <- c(rmse = "RMSE", mae = "MAE", bias = "Bias (model - observed)", ccc = "CCC")
+  kw_rows <- lapply(names(kw_labels), function(k) {
+    lbl <- kw_labels[[k]]
+    z <- ps[is.finite(ps[[k]]), , drop = FALSE]
+    kt <- if (length(unique(z$group)) >= 2) tryCatch(stats::kruskal.test(z[[k]], factor(z$group)), error = function(e) NULL) else NULL
+    data.frame(measure = paste0(lbl, " per participant"), compared_as = "Per-participant value",
+      test = "Kruskal-Wallis rank-sum test", statistic = if (is.null(kt)) "not computable" else sprintf("H = %.2f", kt$statistic),
+      df = if (is.null(kt)) NA_real_ else unname(kt$parameter), p = if (is.null(kt)) NA_real_ else kt$p.value,
+      participants = nrow(z), stringsAsFactors = FALSE)
+  })
+  out$tests <- rbind(do.call(rbind, kw_rows), do.call(rbind, perm_rows))
+  rownames(out$tests) <- NULL
+  # Participant bootstrap within each group (stratified for the total).
+  a <- (1 - conf) / 2
+  idx <- split(seq_len(nS), factor(sg, levels = groups))
+  boot_ci <- function(members) {
+    if (any(lengths(members) < 3)) return(rep(NA_real_, 4))
+    bs <- vapply(seq_len(B_boot), function(b) {
+      i <- unlist(lapply(members, function(m) m[sample.int(length(m), length(m), replace = TRUE)]), use.names = FALSE)
+      from_sums(colSums(S[i, , drop = FALSE]), colSums(C[i, , drop = FALSE]), colSums(M[i, , drop = FALSE]))[c("ccc_group", "ccc_ind")]
+    }, numeric(2))
+    q <- function(v) { v <- v[is.finite(v)]; if (length(v) < 10) c(NA_real_, NA_real_) else unname(quantile(v, c(a, 1 - a), type = 6)) }
+    c(q(bs[1, ]), q(bs[2, ]))
+  }
+  cis <- rbind(do.call(rbind, lapply(groups, function(g) boot_ci(list(idx[[g]])))), boot_ci(idx))
+  out$fit$ccc_group_lo <- cis[, 1]; out$fit$ccc_group_hi <- cis[, 2]; out$fit$ccc_ind_lo <- cis[, 3]; out$fit$ccc_ind_hi <- cis[, 4]
+  out$notes <- c(
+    "All groups are compared with the same model prediction, so differences in bias between groups are differences in their observed levels, and differences in r or CCC reflect differences in the shape of their curves.",
+    "A subgroup is not tested against the total: the total contains the subgroup, so the two are not independent.",
+    sprintf("%d tests are shown; with several tests, some small p-values are expected by chance. Consider a Holm or Bonferroni correction.", nrow(out$tests)),
+    if (any(n_g < 5)) "Some groups have fewer than 5 participants; the tests have little power and the intervals are wide." else NULL,
+    sprintf("Resampling seed %d; permutation and bootstrap results are reproducible.", seed))
+  out
+}
+
 fr_run <- function(inputs) {
   end <- fr_scalar(inputs$end,"Study duration",0,open_lo=TRUE)
   schedule <- fr_intervals(inputs$schedule,end)
@@ -934,7 +1072,7 @@ FR_CORE_FUNCTIONS <- c("fr_scalar", "mccauley_params", "fr_parameters", "fr_empt
   "fr_exposure", "fr_parse_numbers", "fr_parse_times", "fr_parse_iso", "fr_origin", "fr_elapsed",
   "fr_repair_headers", "fr_read_table", "fr_actigraphy", "fr_cell_text", "fr_join_date_time",
   "fr_parse_local_datetime", "fr_bedtime_elapsed", "fr_bedtime_intervals", "fr_habitual_time_in_bed",
-  "fr_hhmm", "fr_guess_bedtime_columns", "fr_prepare_observations", "fr_combine_groups", "fr_combined_cells",
+  "fr_hhmm", "fr_guess_bedtime_columns", "fr_prepare_observations", "fr_combine_groups", "fr_combined_cells", "fr_group_fit",
   "fr_fit_statistics", "fr_compare", "fr_run", "fr_code_snapshot", "fr_capture_run", "fr_export_script")
 
 # Explicit clocks only: indices and bare numeric suffixes never imply a clock.
@@ -1217,7 +1355,10 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
                    c("One mean per group and time point (groups compared separately)" = "cells",
                      "One mean per time point over the selected groups combined" = "combined"),
                    selected = isolate(input[[paste0(prefix, "_stat_unit")]]) %||% "cells"),
-      fr_info_button("stat_unit", "Why do the statistics change when a group variable is chosen?"))
+      fr_info_button("stat_unit", "Why do the statistics change when a group variable is chosen?"),
+      tags$div(style = "margin-top:8px",
+        actionButton(paste0(prefix, "_btn_groupfit"), "Fit per subgroup and tests", icon = icon("table"), class = "btn-sm btn-primary"),
+        " ", fr_info_button("group_fit", "How the subgroups are compared")))
   })
   stat_unit <- reactive({
     u <- input[[paste0(prefix, "_stat_unit")]]
@@ -1311,6 +1452,72 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     if (length(g) <= 2) paste0(" | ", paste(g, collapse = " + "))
     else paste0(" | ", length(g), " groups")
   })
+
+  # ---- Fit per subgroup (table + tests, in a popup) ----------------------
+  group_fit <- reactiveVal(NULL)
+  observeEvent(input[[paste0(prefix, "_btn_groupfit")]], {
+    res <- sim_results_fn(); req(!is.null(res))
+    metric <- switch(prefix, kss = "KSS", vas = "VAS", pvtlap = "PVT", index = "Index")
+    z <- attr(res, "bundle")$results$comparisons[[metric]]; req(!is.null(z))
+    scale <- if (identical(input$prediction_scale, "bounded")) "bounded" else "raw"
+    g <- tryCatch(withProgress(message = "Comparing subgroups (resampling participants)...", value = .5,
+      fr_group_fit(z, scale)), error = function(e) e)
+    if (inherits(g, "error")) { showNotification(conditionMessage(g), type = "error"); return() }
+    group_fit(g)
+    showModal(modalDialog(title = paste0("Goodness of fit per subgroup: ", label), size = "xl", easyClose = TRUE,
+      footer = tagList(downloadButton(paste0(prefix, "_gf_csv"), "Download CSV"), modalButton("Close")),
+      tags$p(sprintf("Predictions: %s. Rows use the currently selected groups and participants; each group row equals the value boxes with only that group selected, and the total row equals them with the groups combined. ",
+        scale), fr_info_button("group_fit", "Methods, formulas and references")),
+      tags$h4("1. Fit per subgroup"),
+      tags$div(style = "overflow-x:auto", tableOutput(paste0(prefix, "_gf_fit"))),
+      tags$h4("2. Fit per participant, median [interquartile range]"),
+      tags$div(style = "overflow-x:auto", tableOutput(paste0(prefix, "_gf_part"))),
+      tags$h4("3. Do the subgroups differ?"),
+      tags$div(style = "overflow-x:auto", tableOutput(paste0(prefix, "_gf_tests"))),
+      tags$ul(lapply(g$notes, tags$li))))
+  })
+  fmt_ci <- function(lo, hi) ifelse(is.finite(lo) & is.finite(hi), sprintf("[%.3f, %.3f]", lo, hi), "-")
+  fmt_iqr <- function(m, a, b, d = 2) ifelse(is.finite(m), sprintf(paste0("%.", d, "f [%.", d, "f, %.", d, "f]"), m, a, b), "-")
+  fmt_num <- function(x, d = 3) ifelse(is.finite(x), sprintf(paste0("%.", d, "f"), x), "-")
+  output[[paste0(prefix, "_gf_fit")]] <- renderTable({
+    g <- group_fit(); req(!is.null(g)); f <- g$fit
+    data.frame(Group = f$group, Participants = as.integer(f$participants), Ratings = as.integer(f$observations),
+      Times = as.integer(f$time_points), RMSE = fmt_num(f$rmse), MAE = fmt_num(f$mae),
+      `Bias (model - obs.)` = sprintf("%+.3f", f$bias), `Pearson r` = fmt_num(f$r),
+      `CCC (group)` = fmt_num(f$ccc_group), `95% CI` = fmt_ci(f$ccc_group_lo, f$ccc_group_hi),
+      `CCC (individual)` = fmt_num(f$ccc_ind), `95% CI ` = fmt_ci(f$ccc_ind_lo, f$ccc_ind_hi),
+      `CCC (per subject)` = paste0(fmt_num(f$ccc_subj), " (n=", f$ccc_subj_n, ")"), check.names = FALSE)
+  }, striped = TRUE, spacing = "s")
+  output[[paste0(prefix, "_gf_part")]] <- renderTable({
+    g <- group_fit(); req(!is.null(g)); q <- g$participant
+    data.frame(Group = q$group, Participants = as.integer(q$participants),
+      RMSE = fmt_iqr(q$rmse_median, q$rmse_q1, q$rmse_q3), MAE = fmt_iqr(q$mae_median, q$mae_q1, q$mae_q3),
+      `Bias (model - obs.)` = fmt_iqr(q$bias_median, q$bias_q1, q$bias_q3),
+      CCC = paste0(fmt_iqr(q$ccc_median, q$ccc_q1, q$ccc_q3, 3), " (n=", q$ccc_n, ")"), check.names = FALSE)
+  }, striped = TRUE, spacing = "s")
+  output[[paste0(prefix, "_gf_tests")]] <- renderTable({
+    g <- group_fit(); req(!is.null(g)); t <- g$tests
+    validate(need(nrow(t) > 0, paste(g$notes, collapse = " ")))
+    data.frame(Measure = t$measure, `Compared as` = t$compared_as, Test = t$test, Statistic = t$statistic,
+      df = ifelse(is.finite(t$df), sprintf("%.0f", t$df), "-"),
+      p = ifelse(is.finite(t$p), ifelse(t$p < .001, "< 0.001", sprintf("%.3f", t$p)), "-"),
+      Participants = as.integer(t$participants), check.names = FALSE)
+  }, striped = TRUE, spacing = "s")
+  output[[paste0(prefix, "_gf_csv")]] <- downloadHandler(
+    filename = function() paste0("BioMas_fit_per_subgroup_", prefix, ".csv"),
+    content = function(file) {
+      g <- group_fit(); req(!is.null(g))
+      writeLines(c(paste0("# ", FR_VERSION, " - goodness of fit per subgroup (", label, ")"),
+        sprintf("# predictions: %s; permutations: %d; bootstrap resamples: %d; seed: %d; CI level: %.2f",
+          g$settings$scale, g$settings$B_perm, g$settings$B_boot, g$settings$seed, g$settings$conf),
+        "# table 1: fit per subgroup"), file)
+      suppressWarnings(utils::write.table(g$fit, file, sep = ",", row.names = FALSE, append = TRUE, qmethod = "double"))
+      write("# table 2: fit per participant (median, quartiles)", file, append = TRUE)
+      suppressWarnings(utils::write.table(g$participant, file, sep = ",", row.names = FALSE, append = TRUE, qmethod = "double"))
+      write("# table 3: tests", file, append = TRUE)
+      suppressWarnings(utils::write.table(g$tests, file, sep = ",", row.names = FALSE, append = TRUE, qmethod = "double"))
+      write(paste("#", g$notes), file, append = TRUE)
+    })
 
   output[[paste0(prefix, "_vb_rmse")]] <- renderValueBox({
     val <- fit_stat(function(p, o) sqrt(mean((p - o)^2)))
@@ -1851,9 +2058,26 @@ FR_REF <- list(
   tsai2017 = "Tsai MY. Concordance correlation coefficients estimated by generalized estimating equations and variance components for longitudinal repeated measurements. Statistics in Medicine. 2017;36(8):1319-1333. doi:10.1002/sim.7207",
   byrd1995 = "Byrd RH, Lu P, Nocedal J, Zhu C. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientific Computing. 1995;16(5):1190-1208. doi:10.1137/0916069",
   soetaert2010 = "Soetaert K, Petzoldt T, Setzer RW. Solving differential equations in R: package deSolve. Journal of Statistical Software. 2010;33(9):1-25. doi:10.18637/jss.v033.i09",
+  matthews1990 = "Matthews JNS, Altman DG, Campbell MJ, Royston P. Analysis of serial measurements in medical research. BMJ. 1990;300(6719):230-235. doi:10.1136/bmj.300.6719.230",
+  kruskal1952 = "Kruskal WH, Wallis WA. Use of ranks in one-criterion variance analysis. Journal of the American Statistical Association. 1952;47(260):583-621. doi:10.1080/01621459.1952.10483441",
+  ernst2004 = "Ernst MD. Permutation methods: a basis for exact inference. Statistical Science. 2004;19(4):676-685. doi:10.1214/088342304000000396",
+  phipson2010 = "Phipson B, Smyth GK. Permutation P-values should never be zero: calculating exact P-values when permutations are randomly drawn. Statistical Applications in Genetics and Molecular Biology. 2010;9(1):Article 39. doi:10.2202/1544-6115.1585",
+  field2007 = "Field CA, Welsh AH. Bootstrapping clustered data. Journal of the Royal Statistical Society Series B. 2007;69(3):369-390. doi:10.1111/j.1467-9868.2007.00593.x",
   mccauley2024 = "McCauley ME, McCauley P, Kalachev LV, Banks S, Dinges DF, Van Dongen HPA. The dynamics of neurobehavioral impairment and recovery sleep: improved biomathematical modeling for fatigue risk management in operational settings. Frontiers in Environmental Health. 2024;3:1362755. doi:10.3389/fenvh.2024.1362755")
 
 FR_INFO <- list(
+  group_fit = list(title = "Fit per subgroup and tests between subgroups",
+    plain = "Every fit measure is computed for each subgroup and for the selected groups combined. Participants are the independent units, so the tests compare participants, not individual ratings.",
+    body = tagList(
+      tags$p(tags$b("Table 1 (fit per subgroup). "), "Each group row uses only that group's ratings: RMSE, MAE, bias, r and CCC (group) compare its mean curve with the model; CCC (individual) and the per-subject CCC use its individual ratings. The total row uses one mean per time point over all selected participants. The 95% intervals for the two CCCs are percentile intervals from a participant (cluster) bootstrap: participants are resampled with replacement within each group, keeping all of a participant's ratings together (999 resamples; for the total, resampling is stratified by group)."),
+      tags$p(tags$b("Table 2 (fit per participant). "), "For participant \\(j\\) with \\(T_j\\) kept ratings \\(y_{jt}\\) and predictions \\(p_t\\): $$\\mathrm{RMSE}_j=\\sqrt{\\tfrac{1}{T_j}\\sum_t (p_t-y_{jt})^2},\\quad \\mathrm{MAE}_j=\\tfrac{1}{T_j}\\sum_t |p_t-y_{jt}|,\\quad \\mathrm{bias}_j=\\tfrac{1}{T_j}\\sum_t (p_t-y_{jt}),$$ and \\(\\mathrm{CCC}_j\\) is Lin's CCC over that participant's own time points (undefined with fewer than 2 points or a flat response). Reducing each participant's series to one number is the summary-measures approach recommended for serial measurements."),
+      tags$p(tags$b("Table 3 (tests). "), "Two kinds of test, both treating participants as the units:"),
+      tags$ul(
+        tags$li(tags$b("Per-participant measures: "), "Kruskal-Wallis rank-sum test across groups, $$H=\\frac{12}{N(N+1)}\\sum_{g=1}^{G}\\frac{R_g^2}{n_g}-3(N+1),$$ with \\(N\\) participants, \\(n_g\\) in group \\(g\\) and rank sum \\(R_g\\) (R corrects for ties); \\(H\\) is referred to \\(\\chi^2_{G-1}\\). With two groups it is equivalent to the Wilcoxon-Mann-Whitney test."),
+        tags$li(tags$b("Group-level measures: "), "permutation test. The statistic is the participant-weighted spread of the group values, $$T=\\sum_g n_g\\,(m_g-\\bar m)^2,\\qquad \\bar m=\\frac{\\sum_g n_g m_g}{N},$$ where \\(m_g\\) is, e.g., group \\(g\\)'s CCC. Group labels are shuffled between participants (group sizes kept) 1999 times and \\(T\\) is recomputed; $$p=\\frac{1+\\#\\{T^{*}_b\\ge T\\}}{B+1}.$$ This tests the null hypothesis that the group label is unrelated to a participant's data.")),
+      tags$p(tags$b("Interpretation. "), "All groups receive the same model prediction (the model has no group-specific inputs), so a difference in bias between groups is a difference in their observed levels, and a difference in r or CCC is a difference in the shape of their curves. A subgroup is not tested against the total, because the total contains it. Ten tests are shown, so apply a Holm or Bonferroni correction when you interpret several of them."),
+      tags$p(tags$b("Alternatives. "), "No closed-form test is standard for comparing RMSE or a repeated-measures CCC between independent groups. Lin's Fisher-z test for two CCCs assumes independent pairs and does not apply to repeated ratings. CCCs can be modelled with group as a covariate in a GEE framework (Barnhart & Williamson 2001); this is not implemented here.")),
+    refs = c("matthews1990", "kruskal1952", "ernst2004", "phipson2010", "field2007", "barnhart2001", "lin1989")),
   stat_unit = list(title = "Why the statistics change when a group variable is chosen",
     plain = "Choosing a group variable changes which observed means are compared with the model. It does not fit or average any model parameters per group: the model is simulated once and gives one prediction per time point, the same for every group.",
     body = tagList(
@@ -2081,7 +2305,7 @@ biomas_calib_box <- function(prefix) {
 
 ui <- dashboardPage(
   skin = "blue",
-  dashboardHeader(title = "BioMas 1.3.6"),
+  dashboardHeader(title = "BioMas 1.3.7"),
   dashboardSidebar(
     sidebarMenu(id = "tabs",
       menuItem("Schedule",   tabName = "schedule", icon = icon("bed")),
@@ -2112,6 +2336,9 @@ ui <- dashboardPage(
         a.fr-info .fa { font-size: 115%; }
         .fr-info-body { line-height: 1.5; }
         .fr-info-refs { font-size: 90%; color: #444; }
+        @media (min-width: 768px) { .modal-dialog.modal-xl { width: 94%; max-width: 1500px; } }
+        .modal-xl table td, .modal-xl table th { white-space: nowrap; }
+        .modal-xl table td:first-child { white-space: normal; min-width: 140px; }
       ")),
       # MathJax for the formulas in the (i) information pop-ups.
       withMathJax(),

@@ -1,4 +1,65 @@
-# BioMas 1.3.6 — Biomathematical Sleep Modeling
+# BioMas 1.3.7 — Biomathematical Sleep Modeling
+
+Version 1.3.7 adds a **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
+
+## Fit per subgroup and tests
+
+*Comparison → (outcome) → Fit per subgroup and tests* (the button appears when a group variable gives more than one group)
+
+The popup has three tables. All use the currently selected groups and participants, and the prediction scale (raw or bounded) chosen in the simulation settings.
+
+1. **Fit per subgroup**: RMSE, MAE, bias, Pearson r, CCC (group), CCC (individual) and the per-subject CCC for each subgroup, plus a total row for the selected groups combined. Each group row equals the value boxes with only that group selected, and the total row equals them with the groups combined. The two CCCs have 95% percentile intervals from a participant (cluster) bootstrap with 999 resamples (Field & Welsh 2007). Groups with fewer than 3 participants get no interval.
+2. **Fit per participant**: the median and interquartile range of each participant's own RMSE, MAE, bias and CCC over their time points. This is the summary-measures approach for serial measurements (Matthews et al. 1990).
+3. **Do the subgroups differ?** Participants are the independent units, so repeated ratings of one person are never treated as independent:
+   - **Per-participant measures**: Kruskal-Wallis rank-sum test (Kruskal & Wallis 1952). With two groups it is equivalent to the Wilcoxon-Mann-Whitney test.
+   - **Group-level measures** (RMSE, MAE, bias, r, CCC of the mean curve, CCC of individual ratings): permutation test. Participants are shuffled between groups with group sizes kept, 1999 times, and p = (1 + number of permuted statistics ≥ observed)/(B + 1) (Ernst 2004; Phipson & Smyth 2010).
+
+**Download CSV** saves all three tables with the settings. Resampling uses a fixed seed, so results are reproducible, and R's random-number state is left unchanged.
+
+How to read the results:
+
+- All groups receive **the same model prediction**: the model has no group-specific inputs. A difference in bias between groups is therefore a difference in their observed levels. A difference in r or CCC is a difference in the shape of their curves.
+- A subgroup is **not tested against the total**, because the total contains it. The two are not independent.
+- Ten tests are shown. Apply a Holm or Bonferroni correction when you interpret several of them. Small groups give little power.
+- If a participant appears in more than one group (a within-subject variable), the tests and intervals are not computed.
+
+**Is there a standard test?** Not a single closed-form one. No standard test exists for comparing RMSE, or a repeated-measures CCC, between independent groups. Lin's Fisher-z test for two CCCs assumes independent pairs, so it does not apply to repeated ratings. The resampling tests above are the established general-purpose approach. For CCC specifically, a GEE model with group as a covariate (Barnhart & Williamson 2001) is an alternative; it is not implemented here. The (i) button in the popup gives the formulas and full references.
+
+## Run
+
+Stop the previous app. Extract the ZIP and run, from its parent folder:
+
+```r
+shiny::runApp("BioMas_1.3.7")
+```
+
+or open `BioMas_1.3.7/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.7**.
+
+Required packages:
+
+```r
+install.packages(c(
+  "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly", "ggplot2",
+  "dplyr", "tidyr", "readr", "readxl", "haven", "lubridate",
+  "RColorBrewer", "deSolve", "digest"
+))
+```
+
+## Tests
+
+From the extracted `BioMas_1.3.7` folder:
+
+```r
+install.packages("testthat") # required only for tests
+source("run_tests.R")
+source("tests/core_checks.R")
+```
+
+`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
+
+---
+
+# Earlier release notes (1.3.6)
 
 Version 1.3.6 changes the comparison interface: subgroup combinations, a choice of statistical unit for grouped data, information popups with formulas and references for every fit statistic, distinct plot styles per group, and explained simulation settings. The model equations, parameters and calculation functions are unchanged from 1.3.5.
 
@@ -29,38 +90,6 @@ Each outcome keeps its colour and marker family: red circles for KSS, orange tri
 
 - **Output spacing**: the time step of the stored prediction curve, which is plotted and exported. The ODEs are solved with an adaptive solver (deSolve lsoda) that also stops at every sleep/wake transition and observation time. Observations are compared with predictions at their exact times, so fit statistics do not depend on the spacing. A finer spacing gives smoother curves, larger exports and slightly more precise exposure (time-above-threshold) summaries, which are integrated between stored points.
 - **Display / comparison: raw or bounded**: raw is the model output p = p_f + q + ξh, which can go below the scale's floor or above its ceiling. Bounded clips it to the scale's range (KSS 1–9, PVT lapses ≥ 0) before plotting and before every fit statistic. Raw shows the model as published and is the better choice for judging or calibrating the fit: bounding hides how far predictions overshoot and creates flat segments, which changes RMSE, r and CCC. Bounded matches what a participant can actually report.
-
-## Run
-
-Stop the previous app. Extract the ZIP and run, from its parent folder:
-
-```r
-shiny::runApp("BioMas_1.3.6")
-```
-
-or open `BioMas_1.3.6/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.6**.
-
-Required packages:
-
-```r
-install.packages(c(
-  "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly", "ggplot2",
-  "dplyr", "tidyr", "readr", "readxl", "haven", "lubridate",
-  "RColorBrewer", "deSolve", "digest"
-))
-```
-
-## Tests
-
-From the extracted `BioMas_1.3.6` folder:
-
-```r
-install.packages("testthat") # required only for tests
-source("run_tests.R")
-source("tests/core_checks.R")
-```
-
-`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. Logs from this release are in `verification/`.
 
 ---
 

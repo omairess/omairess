@@ -142,7 +142,7 @@ testthat::test_that("Results plots give groups distinct styles and no graph says
 })
 
 testthat::test_that("every information popup has a formula-bearing body and resolvable references", {
-  keys<-c("stat_unit","rmse","mae","bias","pearson","ccc_group","ccc_ind","ccc_subj","cross_ccc","calib","sim_spacing","sim_scale")
+  keys<-c("stat_unit","rmse","mae","bias","pearson","ccc_group","ccc_ind","ccc_subj","cross_ccc","calib","sim_spacing","sim_scale","group_fit")
   testthat::expect_true(all(keys%in%names(FR_INFO)))
   for(k in names(FR_INFO)){
     e<-FR_INFO[[k]]
@@ -164,5 +164,86 @@ testthat::test_that("every information popup has a formula-bearing body and reso
   shiny::testServer(server,{
     testthat::expect_error(session$setInputs(fr_info_open="ccc_ind"),NA)
     testthat::expect_error(session$setInputs(fr_info_open="no_such_key"),NA)
+  })
+})
+
+gf_boxes<-function(output,prefix="kss")vapply(c(rmse="_vb_rmse",mae="_vb_mae",bias="_vb_bias",r="_vb_r",
+  ccc_group="_vb_ccc",ccc_ind="_vb_ccc_ind",ccc_subj="_vb_ccc_subj"),function(o)box_value(output[[paste0(prefix,o)]]),1)
+
+testthat::test_that("fit per subgroup matches the value boxes and the tests are reproducible", {
+  f<-grp_file()
+  shiny::testServer(server,{
+    grp_setup_inputs(session)
+    grp_upload(session,f,"SEX")
+    session$setInputs(btn_run=1)
+    z<-valid_bundle()$results$comparisons$KSS
+    if(exists(".Random.seed",envir=globalenv()))rm(".Random.seed",envir=globalenv())
+    set.seed(7);before<-.Random.seed
+    g<-fr_group_fit(z,"raw",B_perm=199,B_boot=99)
+    testthat::expect_identical(.Random.seed,before)
+    testthat::expect_identical(fr_group_fit(z,"raw",B_perm=199,B_boot=99),g)
+    testthat::expect_identical(g$fit$group,c("F","M","Total (selected groups combined)"))
+    testthat::expect_equal(g$fit$participants,c(3,4,7))
+    testthat::expect_equal(g$fit$observations,c(12,16,28))
+    # Total row = value boxes with the groups combined (displayed precision).
+    session$setInputs(kss_stat_unit="combined")
+    tot<-gf_boxes(output);row<-unlist(g$fit[3,names(tot)])
+    testthat::expect_equal(unname(round(row,c(2,2,2,3,3,3,3))),unname(tot))
+    # Group rows = value boxes with only that group selected.
+    for(k in 1:2){
+      session$setInputs(kss_stat_unit="cells",kss_groups_selected=g$fit$group[k],btn_run=1+k)
+      b<-gf_boxes(output);row<-unlist(g$fit[k,names(b)])
+      testthat::expect_equal(unname(round(row,c(2,2,2,3,3,3,3))),unname(b),info=g$fit$group[k])
+    }
+    # Kruskal-Wallis rows equal a direct computation on per-participant values.
+    kept<-z$observations[z$observations$exclusion=="",]
+    pred<-z$cells$pred_raw[match(kept$time_h,z$cells$time_h)]
+    bias<-tapply(pred-kept$value,kept$subject,mean);grp<-tapply(kept$group,kept$subject,`[`,1)
+    kt<-kruskal.test(as.numeric(bias),factor(grp))
+    row<-g$tests[g$tests$measure=="Bias (model - observed) per participant",]
+    testthat::expect_equal(row$p,kt$p.value);testthat::expect_equal(row$df,1)
+    testthat::expect_equal(nrow(g$tests),10)
+    pp<-g$tests$p[g$tests$compared_as=="Group-level value"]
+    testthat::expect_true(all(pp>=1/200&pp<=1))
+    testthat::expect_true(all(c("ccc_group_lo","ccc_group_hi","ccc_ind_lo","ccc_ind_hi")%in%names(g$fit)))
+    # Three participants per group: intervals computed; fewer than three: not.
+    testthat::expect_true(all(is.finite(g$fit$ccc_ind_lo)&g$fit$ccc_ind_lo<=g$fit$ccc_ind&g$fit$ccc_ind<=g$fit$ccc_ind_hi))
+  })
+})
+
+testthat::test_that("subgroup fit handles one group, within-subject groups and a null permutation", {
+  obs<-data.frame(group=rep(c("A","B"),each=8),subject=rep(paste0("s",1:4),each=4),time_h=rep(1:4,4),
+    occasion=rep(paste0("t",1:4),4),value=c(3,4,5,6,2,4,4,7,3,3,5,6,2,5,5,6),exclusion="",stringsAsFactors=FALSE)
+  cells<-data.frame(group="A",time_h=1:4,pred_raw=c(3,4,5,6),pred_bounded=c(3,4,5,6))
+  one<-fr_group_fit(list(observations=obs[obs$group=="A",],cells=cells),B_perm=99,B_boot=99)
+  testthat::expect_equal(nrow(one$tests),0);testthat::expect_match(one$notes,"Only one group")
+  testthat::expect_equal(nrow(one$fit),2)
+  mixed<-obs;mixed$group[c(1,2)]<-"B"
+  w<-fr_group_fit(list(observations=mixed,cells=cells),B_perm=99,B_boot=99)
+  testthat::expect_equal(nrow(w$tests),0);testthat::expect_match(w$notes,"more than one group")
+  two<-fr_group_fit(list(observations=obs,cells=cells),B_perm=99,B_boot=99)
+  testthat::expect_true(all(is.na(two$fit$ccc_ind_lo)))   # 2 participants per group: no bootstrap interval
+  testthat::expect_true(all(two$tests$p[is.finite(two$tests$p)]>0))
+  testthat::expect_error(fr_group_fit(list(observations=transform(obs,exclusion="x"),cells=cells)),"No kept")
+})
+
+testthat::test_that("the subgroup popup opens, renders three tables and downloads a CSV", {
+  f<-grp_file()
+  shiny::testServer(server,{
+    grp_setup_inputs(session)
+    grp_upload(session,f,c("SEX","AGE"))
+    session$setInputs(btn_run=1)
+    testthat::expect_match(output$kss_ui_groups$html,"kss_btn_groupfit",fixed=TRUE)
+    session$setInputs(kss_btn_groupfit=1)
+    fit<-output$kss_gf_fit;part<-output$kss_gf_part;tst<-output$kss_gf_tests
+    testthat::expect_match(fit,"Total (selected groups combined)",fixed=TRUE)
+    testthat::expect_match(fit,"F &amp; young",fixed=TRUE)
+    testthat::expect_match(part,"median|\\[",perl=TRUE)
+    testthat::expect_match(tst,"Kruskal-Wallis",fixed=TRUE)
+    testthat::expect_match(tst,"Permutation",fixed=TRUE)
+    csv<-readLines(output$kss_gf_csv)
+    testthat::expect_match(csv[1],"BioMas 1.3.7",fixed=TRUE)
+    testthat::expect_true(any(grepl("^# table 3: tests",csv)))
+    testthat::expect_true(any(grepl("Kruskal-Wallis",csv)))
   })
 })
