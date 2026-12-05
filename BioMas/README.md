@@ -1,12 +1,12 @@
-# BioMas 1.3.8 — Biomathematical Sleep Modeling
+# BioMas 1.3.9 — Biomathematical Sleep Modeling
 
-Version 1.3.8 adds **Holm- and Bonferroni-adjusted p-values** to the subgroup tests table. Version 1.3.7 introduced the **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
+Version 1.3.9 adds **pairwise comparisons between subgroups** (table 4). Version 1.3.8 added **Holm- and Bonferroni-adjusted p-values** to the subgroup tests table. Version 1.3.7 introduced the **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
 
 ## Fit per subgroup and tests
 
 *Comparison → (outcome) → Fit per subgroup and tests* (the button appears when a group variable gives more than one group)
 
-The popup has three tables. All use the currently selected groups and participants, and the prediction scale (raw or bounded) chosen in the simulation settings.
+The popup has four tables. All use the currently selected groups and participants, and the prediction scale (raw or bounded) chosen in the simulation settings.
 
 1. **Fit per subgroup**: RMSE, MAE, bias, Pearson r, CCC (group), CCC (individual) and the per-subject CCC for each subgroup, plus a total row for the selected groups combined. Each group row equals the value boxes with only that group selected, and the total row equals them with the groups combined. The two CCCs have 95% percentile intervals from a participant (cluster) bootstrap with 999 resamples (Field & Welsh 2007). Groups with fewer than 3 participants get no interval.
 2. **Fit per participant**: the median and interquartile range of each participant's own RMSE, MAE, bias and CCC over their time points. This is the summary-measures approach for serial measurements (Matthews et al. 1990).
@@ -14,7 +14,12 @@ The popup has three tables. All use the currently selected groups and participan
    - **Per-participant measures**: Kruskal-Wallis rank-sum test (Kruskal & Wallis 1952). With two groups it is equivalent to the Wilcoxon-Mann-Whitney test.
    - **Group-level measures** (RMSE, MAE, bias, r, CCC of the mean curve, CCC of individual ratings): permutation test. Participants are shuffled between groups with group sizes kept, 1999 times, and p = (1 + number of permuted statistics ≥ observed)/(B + 1) (Ernst 2004; Phipson & Smyth 2010).
 
-**Download CSV** saves all three tables with the settings. Resampling uses a fixed seed, so results are reproducible, and R's random-number state is left unchanged.
+4. **Pairwise comparisons** (three or more groups; with two groups, table 3 is already the pairwise comparison). Each pair of subgroups is compared with the post-hoc counterpart of the overall test:
+   - **Per-participant measures**: Dunn's test (Dunn 1964), which uses the Kruskal-Wallis ranks of all participants with a tie correction. The difference shown is the difference of the group medians. The p-values agree exactly with `rstatix::dunn_test` (checked in the tests).
+   - **Group-level measures**: a permutation test within the pair. Only the participants of the two groups are shuffled (1999 permutations), with |a − b| as the statistic. The difference shown is the difference of the two group values in table 1.
+   - Holm and Bonferroni adjust **within each measure across its G(G − 1)/2 pairs**. A **Measure** selector filters the table. Pairwise results are most informative for measures whose overall test in table 3 is significant after adjustment.
+
+**Download CSV** saves all four tables with the settings. Resampling uses a fixed seed, so results are reproducible, and R's random-number state is left unchanged.
 
 How to read the results:
 
@@ -31,10 +36,10 @@ How to read the results:
 Stop the previous app. Extract the ZIP and run, from its parent folder:
 
 ```r
-shiny::runApp("BioMas_1.3.8")
+shiny::runApp("BioMas_1.3.9")
 ```
 
-or open `BioMas_1.3.8/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.8**.
+or open `BioMas_1.3.9/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.9**.
 
 Required packages:
 
@@ -46,9 +51,19 @@ install.packages(c(
 ))
 ```
 
+## How to cite
+
+Cite the model and the software separately.
+
+- **Model:** McCauley ME, McCauley P, Kalachev LV, Banks S, Dinges DF, Van Dongen HPA. The dynamics of neurobehavioral impairment and recovery sleep: improved biomathematical modeling for fatigue risk management in operational settings. *Front Environ Health*. 2024;3:1362755. doi:10.3389/fenvh.2024.1362755
+- **Software:** BioMas version 1.3.9 (R/Shiny), source code at `https://github.com/omairess/omairess/tree/<commit>/BioMas`. Use a link to a specific commit or release tag rather than to a branch, so readers see exactly the version you used. The version is shown in the dashboard header and recorded in every exported bundle and CSV.
+- **Statistics:** cite the methods behind the statistics you report. Each (i) popup lists its references with DOIs.
+
+For a citable, permanent DOI, create a GitHub release of the version you used and archive it on Zenodo, whose GitHub integration assigns a DOI to each release.
+
 ## Tests
 
-From the extracted `BioMas_1.3.8` folder:
+From the extracted `BioMas_1.3.9` folder:
 
 ```r
 install.packages("testthat") # required only for tests
@@ -56,7 +71,7 @@ source("run_tests.R")
 source("tests/core_checks.R")
 ```
 
-`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, the Holm and Bonferroni values equal `p.adjust`, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
+`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, the Holm and Bonferroni values equal `p.adjust`, Dunn's test equals `rstatix::dunn_test` (when rstatix is installed), pairwise group-level differences equal the table-1 differences, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
 
 ---
 

@@ -247,9 +247,68 @@ testthat::test_that("the subgroup popup opens, renders three tables and download
     testthat::expect_match(tst,"p (Holm)",fixed=TRUE)
     testthat::expect_match(tst,"p (Bonferroni)",fixed=TRUE)
     csv<-readLines(output$kss_gf_csv)
-    testthat::expect_match(csv[1],"BioMas 1.3.8",fixed=TRUE)
+    testthat::expect_match(csv[1],"BioMas 1.3.9",fixed=TRUE)
     testthat::expect_true(any(grepl("^# table 3: tests",csv)))
     testthat::expect_true(any(grepl("Kruskal-Wallis",csv)))
     testthat::expect_true(any(grepl("p_holm",csv,fixed=TRUE)&grepl("p_bonferroni",csv,fixed=TRUE)))
+  })
+})
+
+testthat::test_that("pairwise comparisons: Dunn test, pairwise permutations and per-measure adjustment", {
+  f<-grp_file()
+  shiny::testServer(server,{
+    grp_setup_inputs(session)
+    grp_upload(session,f,"SEX")
+    session$setInputs(btn_run=1)
+    g2<-fr_group_fit(valid_bundle()$results$comparisons$KSS,B_perm=99,B_boot=99)
+    testthat::expect_equal(nrow(g2$pairwise),0)
+    testthat::expect_true(any(grepl("already the pairwise comparison",g2$notes)))
+    grp_upload(session,f,c("SEX","AGE"))
+    session$setInputs(btn_run=2)
+    z<-valid_bundle()$results$comparisons$KSS
+    g<-fr_group_fit(z,B_perm=199,B_boot=99)
+    w<-g$pairwise
+    testthat::expect_equal(nrow(w),6*10)            # 4 groups -> 6 pairs, 10 measures
+    testthat::expect_true(all(w$group_a<w$group_b))
+    # Group-level differences equal the differences of the table-1 rows.
+    lab<-c(RMSE="rmse",MAE="mae","Bias (model - observed)"="bias","Pearson r"="r",
+      "CCC (group mean curve)"="ccc_group","CCC (individual ratings)"="ccc_ind")
+    for(m in names(lab)){
+      x<-w[w$measure==m,]
+      a<-g$fit[[lab[[m]]]][match(x$group_a,g$fit$group)];b<-g$fit[[lab[[m]]]][match(x$group_b,g$fit$group)]
+      testthat::expect_equal(x$difference,a-b,tolerance=1e-10,info=m)
+      testthat::expect_true(all(x$p>=1/200&x$p<=1),info=m)
+    }
+    # Holm and Bonferroni within each measure across its 6 pairs.
+    for(m in unique(w$measure)){
+      x<-w[w$measure==m,]
+      testthat::expect_equal(x$p_holm,p.adjust(x$p,"holm"),info=m)
+      testthat::expect_equal(x$p_bonferroni,p.adjust(x$p,"bonferroni"),info=m)
+    }
+    # Dunn's test equals an independent implementation (rstatix, when installed).
+    kept<-z$observations[z$observations$exclusion=="",]
+    pred<-z$cells$pred_raw[match(kept$time_h,z$cells$time_h)]
+    pp<-data.frame(bias=as.numeric(tapply(pred-kept$value,kept$subject,mean)),
+      group=as.character(tapply(kept$group,kept$subject,`[`,1)))
+    x<-w[w$measure=="Bias (model - observed) per participant",]
+    if(requireNamespace("rstatix",quietly=TRUE)){
+      r<-as.data.frame(rstatix::dunn_test(pp,bias~group,p.adjust.method="holm"))
+      k<-match(paste(x$group_a,x$group_b),paste(r$group1,r$group2))
+      testthat::expect_false(anyNA(k))
+      testthat::expect_equal(x$p,r$p[k],tolerance=1e-10)
+      testthat::expect_equal(x$p_holm,r$p.adj[k],tolerance=1e-10)
+    }
+    med<-tapply(pp$bias,pp$group,median)
+    testthat::expect_equal(x$difference,as.numeric(med[x$group_a]-med[x$group_b]))
+    # Popup: table 4 with its measure filter, and the CSV section.
+    session$setInputs(kss_btn_groupfit=1)
+    testthat::expect_match(output$kss_gf_pairs,"Dunn test",fixed=TRUE)
+    session$setInputs(kss_gf_pair_measure="Pearson r")
+    tab<-output$kss_gf_pairs
+    testthat::expect_false(grepl("Dunn test",tab,fixed=TRUE))
+    testthat::expect_match(tab,"Permutation within the pair",fixed=TRUE)
+    csv<-readLines(output$kss_gf_csv)
+    testthat::expect_true(any(grepl("^# table 4: pairwise",csv)))
+    testthat::expect_true(any(grepl("Dunn test",csv,fixed=TRUE)))
   })
 })

@@ -53,7 +53,15 @@ run on the target operating system. Get them from the **Actions** tab
 (*Build BSRT desktop apps* → *Run workflow*), or from the Releases page if a
 version tag has been pushed. See `BSRT-desktop/README.md`.
 
-## BioMas_1.3.8.zip — biomathematical sleep model (R/Shiny), latest
+## BioMas_1.3.9.zip — biomathematical sleep model (R/Shiny), latest
+
+A copy of `/BioMas` (BioMas 1.3.9). Same as 1.3.8, with pairwise comparisons
+between subgroups (Dunn's test on per-participant fit, permutation tests on
+group-level fit, Holm and Bonferroni within each measure) and a "How to cite"
+section in its README. Unzip it and run `shiny::runApp("BioMas_1.3.9")` from
+the parent folder; `README.md` inside lists the required packages.
+
+## BioMas_1.3.8.zip — biomathematical sleep model (R/Shiny)
 
 A copy of `/BioMas` (BioMas 1.3.8). Same as 1.3.7, with Holm- and
 Bonferroni-adjusted p-values added to the subgroup tests table (on screen and

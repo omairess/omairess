@@ -21,6 +21,7 @@
 "fit per subgroup matches the value boxes and the tests are reproducible",17,0,FALSE,0,17
 "subgroup fit handles one group, within-subject groups and a null permutation",8,0,FALSE,0,8
 "the subgroup popup opens, renders three tables and downloads a CSV",12,0,FALSE,0,12
+"pairwise comparisons: Dunn test, pairwise permutations and per-measure adjustment",45,0,FALSE,0,45
 "all three inputs propose clocks in file order and align predictions",37,0,FALSE,0,37
 "ambiguous labels stay empty and never invent spacing",15,0,FALSE,0,15
 "restored entries survive initial loading and origin validation recovers",15,0,FALSE,0,15

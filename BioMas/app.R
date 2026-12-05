@@ -1,4 +1,4 @@
-# BioMas 1.3.8 — corrected mathematical core, original preliminary interface retained.
+# BioMas 1.3.9 — corrected mathematical core, original preliminary interface retained.
 # Based on Farimato(prelim).R supplied on 18 September 2026.
 # Published model defaults are distinguished from unvalidated composite choices.
 # options(biomas.launch=FALSE) loads definitions without launching the app.
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({library(shiny);library(shinydashboard);library(s
 # To load functions without launching: options(biomas.launch = FALSE); source(...)
 # Sources and assumptions are documented beside the relevant controls and in exports.
 
-FR_VERSION <- "BioMas 1.3.8"
+FR_VERSION <- "BioMas 1.3.9"
 FR_REFERENCES <- c(
   model_2021 = "https://doi.org/10.1016/j.trf.2021.04.006",
   model_2024jtb = "https://doi.org/10.1016/j.jtbi.2024.111851",
@@ -859,7 +859,10 @@ fr_group_fit <- function(comparison, scale = c("raw", "bounded"), B_perm = 1999L
   tests <- data.frame(measure = character(), compared_as = character(), test = character(),
     statistic = character(), df = numeric(), p = numeric(), participants = integer(), stringsAsFactors = FALSE)
   within <- any(tapply(d$group, d$subject, function(g) length(unique(g))) > 1)
-  out <- list(fit = fit, participant = part, tests = tests, notes = notes,
+  pairwise <- data.frame(measure = character(), compared_as = character(), group_a = character(), group_b = character(),
+    difference = numeric(), difference_type = character(), test = character(), statistic = character(),
+    p = numeric(), p_holm = numeric(), p_bonferroni = numeric(), n_a = integer(), n_b = integer(), stringsAsFactors = FALSE)
+  out <- list(fit = fit, participant = part, tests = tests, pairwise = pairwise, notes = notes,
     settings = list(scale = scale, B_perm = B_perm, B_boot = B_boot, seed = seed, conf = conf))
   if (length(groups) < 2) { out$notes <- "Only one group is selected; there is nothing to compare."; return(out) }
   if (within) {
@@ -884,8 +887,9 @@ fr_group_fit <- function(comparison, scale = c("raw", "bounded"), B_perm = 1999L
     c(rmse = sqrt(mean(e^2)), mae = mean(abs(e)), bias = mean(e), r = r_of(p, o), ccc_group = fr_ccc(p, o),
       ccc_ind = if (n < 2 || den < 1e-12) NA_real_ else 2 * (m[6] / n - mp * mo) / den)
   }
-  by_group <- function(g) {
-    GS <- rowsum(S, g, reorder = TRUE); GC <- rowsum(C, g, reorder = TRUE); GM <- rowsum(M, g, reorder = TRUE)
+  by_group <- function(g, rows = seq_len(nS)) {
+    GS <- rowsum(S[rows, , drop = FALSE], g, reorder = TRUE); GC <- rowsum(C[rows, , drop = FALSE], g, reorder = TRUE)
+    GM <- rowsum(M[rows, , drop = FALSE], g, reorder = TRUE)
     t(vapply(seq_len(nrow(GS)), function(k) from_sums(GS[k, ], GC[k, ], GM[k, ]), numeric(6)))
   }
   n_g <- as.numeric(table(factor(sg, levels = groups)))
@@ -932,10 +936,79 @@ fr_group_fit <- function(comparison, scale = c("raw", "bounded"), B_perm = 1999L
   }
   cis <- rbind(do.call(rbind, lapply(groups, function(g) boot_ci(list(idx[[g]])))), boot_ci(idx))
   out$fit$ccc_group_lo <- cis[, 1]; out$fit$ccc_group_hi <- cis[, 2]; out$fit$ccc_ind_lo <- cis[, 3]; out$fit$ccc_ind_hi <- cis[, 4]
+  # Pairwise comparisons (three or more groups; with two, table 3 is already pairwise).
+  if (length(groups) >= 3) {
+    pairs <- utils::combn(groups, 2, simplify = FALSE)
+    # Dunn's test: Kruskal-Wallis ranks over all groups, tie-corrected variance.
+    dunn <- lapply(names(kw_labels), function(k) {
+      z <- ps[is.finite(ps[[k]]), , drop = FALSE]; N <- nrow(z); rk <- rank(z[[k]])
+      tie <- as.numeric(table(z[[k]])); s2 <- if (N > 1) N * (N + 1) / 12 - sum(tie^3 - tie) / (12 * (N - 1)) else 0
+      do.call(rbind, lapply(pairs, function(pr) {
+        ia <- z$group == pr[1]; ib <- z$group == pr[2]; na <- sum(ia); nb <- sum(ib)
+        ok <- na > 0 && nb > 0 && s2 > 0
+        zv <- if (ok) (mean(rk[ia]) - mean(rk[ib])) / sqrt(s2 * (1 / na + 1 / nb)) else NA_real_
+        data.frame(measure = paste0(kw_labels[[k]], " per participant"), compared_as = "Per-participant value",
+          group_a = pr[1], group_b = pr[2],
+          difference = if (ok) stats::median(z[[k]][ia]) - stats::median(z[[k]][ib]) else NA_real_,
+          difference_type = "difference of medians (a - b)", test = "Dunn test (Kruskal-Wallis ranks)",
+          statistic = if (is.finite(zv)) sprintf("z = %.2f", zv) else "not computable",
+          p = if (is.finite(zv)) 2 * stats::pnorm(-abs(zv)) else NA_real_, p_holm = NA_real_, p_bonferroni = NA_real_,
+          n_a = na, n_b = nb, stringsAsFactors = FALSE)
+      }))
+    })
+    # Permutation within each pair: only that pair's participants are shuffled.
+    # Vectorised: each permutation is a row of a 0/1 membership matrix, so all
+    # resampled group sums come from one matrix product.
+    mat_metrics <- function(GS, GC, GM) {
+      mask <- GC > 0; O <- GS / GC; O[!mask] <- NA_real_
+      Pm <- matrix(ptime, nrow(GS), nT, byrow = TRUE); Pm[!mask] <- NA_real_
+      nt <- rowSums(mask); E <- Pm - O
+      mp <- rowSums(Pm, na.rm = TRUE) / nt; mo <- rowSums(O, na.rm = TRUE) / nt
+      dp <- Pm - mp; do <- O - mo
+      spp <- rowSums(dp^2, na.rm = TRUE); soo <- rowSums(do^2, na.rm = TRUE); spo <- rowSums(dp * do, na.rm = TRUE)
+      r <- ifelse(nt < 2 | !(sqrt(spp / (nt - 1)) >= 1e-9) | !(sqrt(soo / (nt - 1)) >= 1e-9), NA_real_, spo / sqrt(spp * soo))
+      den <- spp / nt + soo / nt + (mp - mo)^2
+      n <- GM[, 1]; ma <- GM[, 2] / n; mb <- GM[, 3] / n
+      deni <- (GM[, 4] / n - ma^2) + (GM[, 5] / n - mb^2) + (ma - mb)^2
+      cbind(rmse = sqrt(rowMeans(E^2, na.rm = TRUE)), mae = rowMeans(abs(E), na.rm = TRUE), bias = rowMeans(E, na.rm = TRUE),
+        r = r, ccc_group = ifelse(nt < 2 | den < 1e-12, NA_real_, 2 * (spo / nt) / den),
+        ccc_ind = ifelse(n < 2 | deni < 1e-12, NA_real_, 2 * (GM[, 6] / n - ma * mb) / deni))
+    }
+    pair_diff <- function(X, Ss, Cs, Ms) {
+      tot <- function(A, Z) matrix(colSums(Z), nrow(A), ncol(Z), byrow = TRUE) - A
+      GSa <- X %*% Ss; GCa <- X %*% Cs; GMa <- X %*% Ms
+      mat_metrics(GSa, GCa, GMa) - mat_metrics(tot(GSa, Ss), tot(GCa, Cs), tot(GMa, Ms))
+    }
+    perm_pairs <- lapply(pairs, function(pr) {
+      rows <- which(sg %in% pr); g2 <- sg[rows]
+      Ss <- S[rows, , drop = FALSE]; Cs <- C[rows, , drop = FALSE]; Ms <- M[rows, , drop = FALSE]
+      d_obs <- pair_diff(matrix(as.numeric(g2 == pr[1]), 1L), Ss, Cs, Ms)[1, ]
+      X <- t(vapply(seq_len(B_perm), function(b) as.numeric(sample(g2) == pr[1]), numeric(length(rows))))
+      d_perm <- pair_diff(X, Ss, Cs, Ms)
+      do.call(rbind, lapply(seq_along(labels), function(j) {
+        dp <- abs(d_perm[, j]); dp <- dp[is.finite(dp)]; dj <- abs(d_obs[[j]])
+        p <- if (!is.finite(dj) || !length(dp)) NA_real_ else (1 + sum(dp >= dj * (1 - 1e-10) - 1e-14)) / (length(dp) + 1)
+        data.frame(measure = labels[[j]], compared_as = "Group-level value", group_a = pr[1], group_b = pr[2],
+          difference = unname(d_obs[[j]]), difference_type = "difference of group values (a - b)",
+          test = sprintf("Permutation within the pair (%d permutations)", length(dp)),
+          statistic = if (is.finite(d_obs[[j]])) sprintf("|a - b| = %.3f", abs(d_obs[[j]])) else "undefined in a group",
+          p = p, p_holm = NA_real_, p_bonferroni = NA_real_, n_a = sum(g2 == pr[1]), n_b = sum(g2 == pr[2]),
+          stringsAsFactors = FALSE)
+      }))
+    })
+    pw <- rbind(do.call(rbind, dunn), do.call(rbind, perm_pairs))
+    pw <- pw[order(match(pw$measure, out$tests$measure), pw$group_a, pw$group_b), , drop = FALSE]
+    # Family-wise error control within each measure, across its pairs.
+    pw$p_holm <- stats::ave(pw$p, pw$measure, FUN = function(x) stats::p.adjust(x, method = "holm"))
+    pw$p_bonferroni <- stats::ave(pw$p, pw$measure, FUN = function(x) stats::p.adjust(x, method = "bonferroni"))
+    rownames(pw) <- NULL; out$pairwise <- pw
+  }
   out$notes <- c(
     "All groups are compared with the same model prediction, so differences in bias between groups are differences in their observed levels, and differences in r or CCC reflect differences in the shape of their curves.",
     "A subgroup is not tested against the total: the total contains the subgroup, so the two are not independent.",
     sprintf("The adjusted p-values treat all %d tests in this table as one family and control the family-wise error rate: Bonferroni multiplies each p by the number of tests; Holm (step-down) gives the same protection and is never less powerful. The unadjusted p applies only to a single test chosen in advance.", sum(is.finite(out$tests$p))),
+    if (length(groups) >= 3) sprintf("Pairwise comparisons (table 4): Holm and Bonferroni adjust within each measure across its %d pairs. They are most informative for measures whose overall test in table 3 is significant after adjustment.", length(groups) * (length(groups) - 1L) / 2L)
+    else "With two groups, the tests in table 3 are already the pairwise comparison.",
     if (any(n_g < 5)) "Some groups have fewer than 5 participants; the tests have little power and the intervals are wide." else NULL,
     sprintf("Resampling seed %d; permutation and bootstrap results are reproducible.", seed))
   out
@@ -1477,6 +1550,13 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
       tags$div(style = "overflow-x:auto", tableOutput(paste0(prefix, "_gf_part"))),
       tags$h4("3. Do the subgroups differ?"),
       tags$div(style = "overflow-x:auto", tableOutput(paste0(prefix, "_gf_tests"))),
+      tags$h4("4. Pairwise comparisons between subgroups"),
+      if (nrow(g$pairwise)) tagList(
+        selectInput(paste0(prefix, "_gf_pair_measure"), "Measure:", width = "420px",
+          choices = c("All measures", unique(g$pairwise$measure)), selected = "All measures"),
+        tags$div(style = "overflow-x:auto", tableOutput(paste0(prefix, "_gf_pairs"))))
+      else tags$p(class = "text-muted", if (length(unique(g$fit$group)) - 1L == 2L)
+        "With two groups, the tests in table 3 are already the pairwise comparison." else "Not computed (see the notes below)."),
       tags$ul(lapply(g$notes, tags$li))))
   })
   fmt_ci <- function(lo, hi) ifelse(is.finite(lo) & is.finite(hi), sprintf("[%.3f, %.3f]", lo, hi), "-")
@@ -1507,6 +1587,15 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
       p = fp(t$p), `p (Holm)` = fp(t$p_holm), `p (Bonferroni)` = fp(t$p_bonferroni),
       Participants = as.integer(t$participants), check.names = FALSE)
   }, striped = TRUE, spacing = "s")
+  output[[paste0(prefix, "_gf_pairs")]] <- renderTable({
+    g <- group_fit(); req(!is.null(g), nrow(g$pairwise) > 0); w <- g$pairwise
+    m <- input[[paste0(prefix, "_gf_pair_measure")]] %||% "All measures"
+    if (!identical(m, "All measures")) w <- w[w$measure == m, , drop = FALSE]
+    data.frame(Measure = w$measure, `Group a` = w$group_a, `Group b` = w$group_b,
+      `Difference (a - b)` = sprintf("%+.3f", w$difference), Test = w$test, Statistic = w$statistic,
+      p = fp(w$p), `p (Holm)` = fp(w$p_holm), `p (Bonferroni)` = fp(w$p_bonferroni),
+      `n (a / b)` = paste(w$n_a, w$n_b, sep = " / "), check.names = FALSE)
+  }, striped = TRUE, spacing = "s")
   output[[paste0(prefix, "_gf_csv")]] <- downloadHandler(
     filename = function() paste0("BioMas_fit_per_subgroup_", prefix, ".csv"),
     content = function(file) {
@@ -1520,6 +1609,8 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
       suppressWarnings(utils::write.table(g$participant, file, sep = ",", row.names = FALSE, append = TRUE, qmethod = "double"))
       write("# table 3: tests", file, append = TRUE)
       suppressWarnings(utils::write.table(g$tests, file, sep = ",", row.names = FALSE, append = TRUE, qmethod = "double"))
+      write("# table 4: pairwise comparisons (Holm and Bonferroni within each measure)", file, append = TRUE)
+      suppressWarnings(utils::write.table(g$pairwise, file, sep = ",", row.names = FALSE, append = TRUE, qmethod = "double"))
       write(paste("#", g$notes), file, append = TRUE)
     })
 
@@ -2067,6 +2158,7 @@ FR_REF <- list(
   ernst2004 = "Ernst MD. Permutation methods: a basis for exact inference. Statistical Science. 2004;19(4):676-685. doi:10.1214/088342304000000396",
   phipson2010 = "Phipson B, Smyth GK. Permutation P-values should never be zero: calculating exact P-values when permutations are randomly drawn. Statistical Applications in Genetics and Molecular Biology. 2010;9(1):Article 39. doi:10.2202/1544-6115.1585",
   field2007 = "Field CA, Welsh AH. Bootstrapping clustered data. Journal of the Royal Statistical Society Series B. 2007;69(3):369-390. doi:10.1111/j.1467-9868.2007.00593.x",
+  dunn1964 = "Dunn OJ. Multiple comparisons using rank sums. Technometrics. 1964;6(3):241-252. doi:10.1080/00401706.1964.10490181",
   aickin1996 = "Aickin M, Gensler H. Adjusting for multiple testing when reporting research results: the Bonferroni vs Holm methods. American Journal of Public Health. 1996;86(5):726-728. doi:10.2105/AJPH.86.5.726",
   mccauley2024 = "McCauley ME, McCauley P, Kalachev LV, Banks S, Dinges DF, Van Dongen HPA. The dynamics of neurobehavioral impairment and recovery sleep: improved biomathematical modeling for fatigue risk management in operational settings. Frontiers in Environmental Health. 2024;3:1362755. doi:10.3389/fenvh.2024.1362755")
 
@@ -2080,10 +2172,15 @@ FR_INFO <- list(
       tags$ul(
         tags$li(tags$b("Per-participant measures: "), "Kruskal-Wallis rank-sum test across groups, $$H=\\frac{12}{N(N+1)}\\sum_{g=1}^{G}\\frac{R_g^2}{n_g}-3(N+1),$$ with \\(N\\) participants, \\(n_g\\) in group \\(g\\) and rank sum \\(R_g\\) (R corrects for ties); \\(H\\) is referred to \\(\\chi^2_{G-1}\\). With two groups it is equivalent to the Wilcoxon-Mann-Whitney test."),
         tags$li(tags$b("Group-level measures: "), "permutation test. The statistic is the participant-weighted spread of the group values, $$T=\\sum_g n_g\\,(m_g-\\bar m)^2,\\qquad \\bar m=\\frac{\\sum_g n_g m_g}{N},$$ where \\(m_g\\) is, e.g., group \\(g\\)'s CCC. Group labels are shuffled between participants (group sizes kept) 1999 times and \\(T\\) is recomputed; $$p=\\frac{1+\\#\\{T^{*}_b\\ge T\\}}{B+1}.$$ This tests the null hypothesis that the group label is unrelated to a participant's data.")),
+      tags$p(tags$b("Table 4 (pairwise comparisons, three or more groups). "), "Each pair of subgroups \\(a,b\\) is compared with the post-hoc counterpart of the overall test:"),
+      tags$ul(
+        tags$li(tags$b("Per-participant measures: "), "Dunn's test, which uses the Kruskal-Wallis ranks of all participants: $$z_{ab}=\\frac{\\bar R_a-\\bar R_b}{\\sqrt{\\Big(\\frac{N(N+1)}{12}-\\frac{\\sum (t^3-t)}{12(N-1)}\\Big)\\Big(\\frac{1}{n_a}+\\frac{1}{n_b}\\Big)}},$$ with mean ranks \\(\\bar R\\), \\(t\\) the sizes of tied groups, and a two-sided normal p-value. The difference shown is the difference of the group medians."),
+        tags$li(tags$b("Group-level measures: "), "permutation test within the pair. Only the participants of \\(a\\) and \\(b\\) are shuffled (group sizes kept, 1999 permutations), the statistic is \\(|m_a-m_b|\\), and \\(p\\) is computed as above. The difference shown is \\(m_a-m_b\\).")),
+      tags$p("Holm and Bonferroni adjust within each measure across its \\(G(G-1)/2\\) pairs. Pairwise results are most informative for measures whose overall test is significant after adjustment."),
       tags$p(tags$b("Interpretation. "), "All groups receive the same model prediction (the model has no group-specific inputs), so a difference in bias between groups is a difference in their observed levels, and a difference in r or CCC is a difference in the shape of their curves. A subgroup is not tested against the total, because the total contains it."),
       tags$p(tags$b("Multiple testing. "), "Up to ten tests are shown, so the table also gives adjusted p-values with all tests in the table as one family (\\(m\\) = number of computed tests). Both control the family-wise error rate, the probability of at least one false positive. Bonferroni: $$\\tilde p_i=\\min(1,\\;m\\,p_i).$$ Holm (step-down): order the p-values \\(p_{(1)}\\le\\dots\\le p_{(m)}\\); then $$\\tilde p_{(i)}=\\min\\Big(1,\\;\\max_{k\\le i}\\,(m-k+1)\\,p_{(k)}\\Big).$$ Holm is never less powerful than Bonferroni, so it is the usual choice; the tests are correlated (they reuse the same data), which makes both conservative. Use the unadjusted p only for a single test chosen before looking at the results."),
       tags$p(tags$b("Alternatives. "), "No closed-form test is standard for comparing RMSE or a repeated-measures CCC between independent groups. Lin's Fisher-z test for two CCCs assumes independent pairs and does not apply to repeated ratings. CCCs can be modelled with group as a covariate in a GEE framework (Barnhart & Williamson 2001); this is not implemented here.")),
-    refs = c("matthews1990", "kruskal1952", "ernst2004", "phipson2010", "field2007", "aickin1996", "barnhart2001", "lin1989")),
+    refs = c("matthews1990", "kruskal1952", "ernst2004", "phipson2010", "field2007", "dunn1964", "aickin1996", "barnhart2001", "lin1989")),
   stat_unit = list(title = "Why the statistics change when a group variable is chosen",
     plain = "Choosing a group variable changes which observed means are compared with the model. It does not fit or average any model parameters per group: the model is simulated once and gives one prediction per time point, the same for every group.",
     body = tagList(
@@ -2311,7 +2408,7 @@ biomas_calib_box <- function(prefix) {
 
 ui <- dashboardPage(
   skin = "blue",
-  dashboardHeader(title = "BioMas 1.3.8"),
+  dashboardHeader(title = "BioMas 1.3.9"),
   dashboardSidebar(
     sidebarMenu(id = "tabs",
       menuItem("Schedule",   tabName = "schedule", icon = icon("bed")),
