@@ -203,6 +203,9 @@ testthat::test_that("fit per subgroup matches the value boxes and the tests are 
     row<-g$tests[g$tests$measure=="Bias (model - observed) per participant",]
     testthat::expect_equal(row$p,kt$p.value);testthat::expect_equal(row$df,1)
     testthat::expect_equal(nrow(g$tests),10)
+    testthat::expect_equal(g$tests$p_holm,p.adjust(g$tests$p,"holm"))
+    testthat::expect_equal(g$tests$p_bonferroni,pmin(1,10*g$tests$p))
+    testthat::expect_true(all(g$tests$p_holm>=g$tests$p&g$tests$p_bonferroni>=g$tests$p_holm))
     pp<-g$tests$p[g$tests$compared_as=="Group-level value"]
     testthat::expect_true(all(pp>=1/200&pp<=1))
     testthat::expect_true(all(c("ccc_group_lo","ccc_group_hi","ccc_ind_lo","ccc_ind_hi")%in%names(g$fit)))
@@ -241,9 +244,12 @@ testthat::test_that("the subgroup popup opens, renders three tables and download
     testthat::expect_match(part,"median|\\[",perl=TRUE)
     testthat::expect_match(tst,"Kruskal-Wallis",fixed=TRUE)
     testthat::expect_match(tst,"Permutation",fixed=TRUE)
+    testthat::expect_match(tst,"p (Holm)",fixed=TRUE)
+    testthat::expect_match(tst,"p (Bonferroni)",fixed=TRUE)
     csv<-readLines(output$kss_gf_csv)
-    testthat::expect_match(csv[1],"BioMas 1.3.7",fixed=TRUE)
+    testthat::expect_match(csv[1],"BioMas 1.3.8",fixed=TRUE)
     testthat::expect_true(any(grepl("^# table 3: tests",csv)))
     testthat::expect_true(any(grepl("Kruskal-Wallis",csv)))
+    testthat::expect_true(any(grepl("p_holm",csv,fixed=TRUE)&grepl("p_bonferroni",csv,fixed=TRUE)))
   })
 })

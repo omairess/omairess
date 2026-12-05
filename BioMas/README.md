@@ -1,6 +1,6 @@
-# BioMas 1.3.7 — Biomathematical Sleep Modeling
+# BioMas 1.3.8 — Biomathematical Sleep Modeling
 
-Version 1.3.7 adds a **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
+Version 1.3.8 adds **Holm- and Bonferroni-adjusted p-values** to the subgroup tests table. Version 1.3.7 introduced the **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
 
 ## Fit per subgroup and tests
 
@@ -20,7 +20,8 @@ How to read the results:
 
 - All groups receive **the same model prediction**: the model has no group-specific inputs. A difference in bias between groups is therefore a difference in their observed levels. A difference in r or CCC is a difference in the shape of their curves.
 - A subgroup is **not tested against the total**, because the total contains it. The two are not independent.
-- Ten tests are shown. Apply a Holm or Bonferroni correction when you interpret several of them. Small groups give little power.
+- Up to ten tests are shown, so the table gives three p-values per test: unadjusted, **Holm** and **Bonferroni**. Both adjustments treat all computed tests in the table as one family and control the family-wise error rate, the probability of at least one false positive (Aickin & Gensler 1996). Bonferroni multiplies each p by the number of tests m. Holm orders the p-values and multiplies the k-th smallest by (m − k + 1), keeping the sequence non-decreasing; it gives the same protection and is never less powerful, so it is usually preferred. The tests reuse the same data and are correlated, which makes both adjustments conservative. Use the unadjusted p only for a single test chosen before looking at the results.
+- Small groups give little power.
 - If a participant appears in more than one group (a within-subject variable), the tests and intervals are not computed.
 
 **Is there a standard test?** Not a single closed-form one. No standard test exists for comparing RMSE, or a repeated-measures CCC, between independent groups. Lin's Fisher-z test for two CCCs assumes independent pairs, so it does not apply to repeated ratings. The resampling tests above are the established general-purpose approach. For CCC specifically, a GEE model with group as a covariate (Barnhart & Williamson 2001) is an alternative; it is not implemented here. The (i) button in the popup gives the formulas and full references.
@@ -30,10 +31,10 @@ How to read the results:
 Stop the previous app. Extract the ZIP and run, from its parent folder:
 
 ```r
-shiny::runApp("BioMas_1.3.7")
+shiny::runApp("BioMas_1.3.8")
 ```
 
-or open `BioMas_1.3.7/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.7**.
+or open `BioMas_1.3.8/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.8**.
 
 Required packages:
 
@@ -47,7 +48,7 @@ install.packages(c(
 
 ## Tests
 
-From the extracted `BioMas_1.3.7` folder:
+From the extracted `BioMas_1.3.8` folder:
 
 ```r
 install.packages("testthat") # required only for tests
@@ -55,7 +56,7 @@ source("run_tests.R")
 source("tests/core_checks.R")
 ```
 
-`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
+`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, the Holm and Bonferroni values equal `p.adjust`, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
 
 ---
 

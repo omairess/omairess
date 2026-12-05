@@ -1,4 +1,4 @@
-# BioMas 1.3.7 — corrected mathematical core, original preliminary interface retained.
+# BioMas 1.3.8 — corrected mathematical core, original preliminary interface retained.
 # Based on Farimato(prelim).R supplied on 18 September 2026.
 # Published model defaults are distinguished from unvalidated composite choices.
 # options(biomas.launch=FALSE) loads definitions without launching the app.
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({library(shiny);library(shinydashboard);library(s
 # To load functions without launching: options(biomas.launch = FALSE); source(...)
 # Sources and assumptions are documented beside the relevant controls and in exports.
 
-FR_VERSION <- "BioMas 1.3.7"
+FR_VERSION <- "BioMas 1.3.8"
 FR_REFERENCES <- c(
   model_2021 = "https://doi.org/10.1016/j.trf.2021.04.006",
   model_2024jtb = "https://doi.org/10.1016/j.jtbi.2024.111851",
@@ -915,6 +915,9 @@ fr_group_fit <- function(comparison, scale = c("raw", "bounded"), B_perm = 1999L
   })
   out$tests <- rbind(do.call(rbind, kw_rows), do.call(rbind, perm_rows))
   rownames(out$tests) <- NULL
+  # Family-wise error control over all tests in the table (NA p-values are not counted).
+  out$tests$p_holm <- stats::p.adjust(out$tests$p, method = "holm")
+  out$tests$p_bonferroni <- stats::p.adjust(out$tests$p, method = "bonferroni")
   # Participant bootstrap within each group (stratified for the total).
   a <- (1 - conf) / 2
   idx <- split(seq_len(nS), factor(sg, levels = groups))
@@ -932,7 +935,7 @@ fr_group_fit <- function(comparison, scale = c("raw", "bounded"), B_perm = 1999L
   out$notes <- c(
     "All groups are compared with the same model prediction, so differences in bias between groups are differences in their observed levels, and differences in r or CCC reflect differences in the shape of their curves.",
     "A subgroup is not tested against the total: the total contains the subgroup, so the two are not independent.",
-    sprintf("%d tests are shown; with several tests, some small p-values are expected by chance. Consider a Holm or Bonferroni correction.", nrow(out$tests)),
+    sprintf("The adjusted p-values treat all %d tests in this table as one family and control the family-wise error rate: Bonferroni multiplies each p by the number of tests; Holm (step-down) gives the same protection and is never less powerful. The unadjusted p applies only to a single test chosen in advance.", sum(is.finite(out$tests$p))),
     if (any(n_g < 5)) "Some groups have fewer than 5 participants; the tests have little power and the intervals are wide." else NULL,
     sprintf("Resampling seed %d; permutation and bootstrap results are reproducible.", seed))
   out
@@ -1479,6 +1482,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
   fmt_ci <- function(lo, hi) ifelse(is.finite(lo) & is.finite(hi), sprintf("[%.3f, %.3f]", lo, hi), "-")
   fmt_iqr <- function(m, a, b, d = 2) ifelse(is.finite(m), sprintf(paste0("%.", d, "f [%.", d, "f, %.", d, "f]"), m, a, b), "-")
   fmt_num <- function(x, d = 3) ifelse(is.finite(x), sprintf(paste0("%.", d, "f"), x), "-")
+  fp <- function(x) ifelse(is.finite(x), ifelse(x < .001, "< 0.001", sprintf("%.3f", x)), "-")
   output[[paste0(prefix, "_gf_fit")]] <- renderTable({
     g <- group_fit(); req(!is.null(g)); f <- g$fit
     data.frame(Group = f$group, Participants = as.integer(f$participants), Ratings = as.integer(f$observations),
@@ -1500,7 +1504,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     validate(need(nrow(t) > 0, paste(g$notes, collapse = " ")))
     data.frame(Measure = t$measure, `Compared as` = t$compared_as, Test = t$test, Statistic = t$statistic,
       df = ifelse(is.finite(t$df), sprintf("%.0f", t$df), "-"),
-      p = ifelse(is.finite(t$p), ifelse(t$p < .001, "< 0.001", sprintf("%.3f", t$p)), "-"),
+      p = fp(t$p), `p (Holm)` = fp(t$p_holm), `p (Bonferroni)` = fp(t$p_bonferroni),
       Participants = as.integer(t$participants), check.names = FALSE)
   }, striped = TRUE, spacing = "s")
   output[[paste0(prefix, "_gf_csv")]] <- downloadHandler(
@@ -2063,6 +2067,7 @@ FR_REF <- list(
   ernst2004 = "Ernst MD. Permutation methods: a basis for exact inference. Statistical Science. 2004;19(4):676-685. doi:10.1214/088342304000000396",
   phipson2010 = "Phipson B, Smyth GK. Permutation P-values should never be zero: calculating exact P-values when permutations are randomly drawn. Statistical Applications in Genetics and Molecular Biology. 2010;9(1):Article 39. doi:10.2202/1544-6115.1585",
   field2007 = "Field CA, Welsh AH. Bootstrapping clustered data. Journal of the Royal Statistical Society Series B. 2007;69(3):369-390. doi:10.1111/j.1467-9868.2007.00593.x",
+  aickin1996 = "Aickin M, Gensler H. Adjusting for multiple testing when reporting research results: the Bonferroni vs Holm methods. American Journal of Public Health. 1996;86(5):726-728. doi:10.2105/AJPH.86.5.726",
   mccauley2024 = "McCauley ME, McCauley P, Kalachev LV, Banks S, Dinges DF, Van Dongen HPA. The dynamics of neurobehavioral impairment and recovery sleep: improved biomathematical modeling for fatigue risk management in operational settings. Frontiers in Environmental Health. 2024;3:1362755. doi:10.3389/fenvh.2024.1362755")
 
 FR_INFO <- list(
@@ -2075,9 +2080,10 @@ FR_INFO <- list(
       tags$ul(
         tags$li(tags$b("Per-participant measures: "), "Kruskal-Wallis rank-sum test across groups, $$H=\\frac{12}{N(N+1)}\\sum_{g=1}^{G}\\frac{R_g^2}{n_g}-3(N+1),$$ with \\(N\\) participants, \\(n_g\\) in group \\(g\\) and rank sum \\(R_g\\) (R corrects for ties); \\(H\\) is referred to \\(\\chi^2_{G-1}\\). With two groups it is equivalent to the Wilcoxon-Mann-Whitney test."),
         tags$li(tags$b("Group-level measures: "), "permutation test. The statistic is the participant-weighted spread of the group values, $$T=\\sum_g n_g\\,(m_g-\\bar m)^2,\\qquad \\bar m=\\frac{\\sum_g n_g m_g}{N},$$ where \\(m_g\\) is, e.g., group \\(g\\)'s CCC. Group labels are shuffled between participants (group sizes kept) 1999 times and \\(T\\) is recomputed; $$p=\\frac{1+\\#\\{T^{*}_b\\ge T\\}}{B+1}.$$ This tests the null hypothesis that the group label is unrelated to a participant's data.")),
-      tags$p(tags$b("Interpretation. "), "All groups receive the same model prediction (the model has no group-specific inputs), so a difference in bias between groups is a difference in their observed levels, and a difference in r or CCC is a difference in the shape of their curves. A subgroup is not tested against the total, because the total contains it. Ten tests are shown, so apply a Holm or Bonferroni correction when you interpret several of them."),
+      tags$p(tags$b("Interpretation. "), "All groups receive the same model prediction (the model has no group-specific inputs), so a difference in bias between groups is a difference in their observed levels, and a difference in r or CCC is a difference in the shape of their curves. A subgroup is not tested against the total, because the total contains it."),
+      tags$p(tags$b("Multiple testing. "), "Up to ten tests are shown, so the table also gives adjusted p-values with all tests in the table as one family (\\(m\\) = number of computed tests). Both control the family-wise error rate, the probability of at least one false positive. Bonferroni: $$\\tilde p_i=\\min(1,\\;m\\,p_i).$$ Holm (step-down): order the p-values \\(p_{(1)}\\le\\dots\\le p_{(m)}\\); then $$\\tilde p_{(i)}=\\min\\Big(1,\\;\\max_{k\\le i}\\,(m-k+1)\\,p_{(k)}\\Big).$$ Holm is never less powerful than Bonferroni, so it is the usual choice; the tests are correlated (they reuse the same data), which makes both conservative. Use the unadjusted p only for a single test chosen before looking at the results."),
       tags$p(tags$b("Alternatives. "), "No closed-form test is standard for comparing RMSE or a repeated-measures CCC between independent groups. Lin's Fisher-z test for two CCCs assumes independent pairs and does not apply to repeated ratings. CCCs can be modelled with group as a covariate in a GEE framework (Barnhart & Williamson 2001); this is not implemented here.")),
-    refs = c("matthews1990", "kruskal1952", "ernst2004", "phipson2010", "field2007", "barnhart2001", "lin1989")),
+    refs = c("matthews1990", "kruskal1952", "ernst2004", "phipson2010", "field2007", "aickin1996", "barnhart2001", "lin1989")),
   stat_unit = list(title = "Why the statistics change when a group variable is chosen",
     plain = "Choosing a group variable changes which observed means are compared with the model. It does not fit or average any model parameters per group: the model is simulated once and gives one prediction per time point, the same for every group.",
     body = tagList(
@@ -2305,7 +2311,7 @@ biomas_calib_box <- function(prefix) {
 
 ui <- dashboardPage(
   skin = "blue",
-  dashboardHeader(title = "BioMas 1.3.7"),
+  dashboardHeader(title = "BioMas 1.3.8"),
   dashboardSidebar(
     sidebarMenu(id = "tabs",
       menuItem("Schedule",   tabName = "schedule", icon = icon("bed")),
