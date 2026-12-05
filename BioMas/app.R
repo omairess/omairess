@@ -1,4 +1,4 @@
-# BioMas 1.3.9 — corrected mathematical core, original preliminary interface retained.
+# BioMas 1.3.10 — corrected mathematical core, original preliminary interface retained.
 # Based on Farimato(prelim).R supplied on 18 September 2026.
 # Published model defaults are distinguished from unvalidated composite choices.
 # options(biomas.launch=FALSE) loads definitions without launching the app.
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({library(shiny);library(shinydashboard);library(s
 # To load functions without launching: options(biomas.launch = FALSE); source(...)
 # Sources and assumptions are documented beside the relevant controls and in exports.
 
-FR_VERSION <- "BioMas 1.3.9"
+FR_VERSION <- "BioMas 1.3.10"
 FR_REFERENCES <- c(
   model_2021 = "https://doi.org/10.1016/j.trf.2021.04.006",
   model_2024jtb = "https://doi.org/10.1016/j.jtbi.2024.111851",
@@ -1284,44 +1284,67 @@ hex_to_rgba <- function(hex, alpha = 0.25) {
   sprintf("rgba(%d,%d,%d,%.2f)", r, g, b, alpha)
 }
 
-# Helper: build a distinct colour per group (Set2 pastel, House Rule 9)
-group_colours <- function(groups) {
-  if(!length(groups)) return(setNames(character(),character()))
-  cols<-if(length(groups)==1) "#e74c3c" else grDevices::colorRampPalette(RColorBrewer::brewer.pal(8,"Set2"))(length(groups))
-  setNames(cols,groups)
+# ---- Colour scheme, shared with the DANCE app ---------------------------------
+# Four hue families (teal, pink, green, orange): the medium members take slots
+# 1-4, so 2-4 groups get maximally separated hues; their light partners take
+# slots 5-8. Colour and dash follow the group NAME through a sorted reference set
+# of all groups, so deselecting a group never repaints the others. Each slot also
+# has its own dash, which keeps groups apart past four hues and in greyscale.
+# Roles that are not groups stay outside the categorical palette: model and
+# summary lines are a dark neutral, reference geometry a mid neutral.
+BIOMAS_GROUP_COLORS <- c("#00b0be", "#f45f74", "#98c127", "#ffb255",
+                         "#8fd7d7", "#ff8ca1", "#bdd373", "#ffcd8e")
+BIOMAS_GROUP_DASH <- c("solid", "dash", "dot", "dashdot", "longdash", "longdashdot", "dash", "dot")
+BIOMAS_COL <- list(
+  model = "#33322e",            # model predictions and other emphasis lines
+  neutral = "#7a7873",          # thresholds, identity line, zero line
+  kss = "#00b0be", vas = "#f45f74", pvt = "#98c127",   # single-series observations
+  above = "#00b0be", below = "#f45f74",                # residual bars
+  sleep = "rgba(54,59,87,0.10)",                       # sleep periods (slate tint)
+  bands = c("#98c127", "#ffcd8e", "#ffb255", "#f45f74")) # low -> high impairment
+
+biomas_group_slots <- function(groups, all_levels = NULL) {
+  ref <- as.character(c(all_levels, groups)); ref <- sort(unique(ref[!is.na(ref) & nzchar(ref)]))
+  setNames(match(as.character(groups), ref), groups)
 }
-# Helper: one visual style per group. The outcome keeps its colour family and
-# marker family (circle = KSS, triangle = VAS, square = PVT); groups differ by
-# shade, marker variant and line dash (redundant coding, readable in greyscale
-# and for colour-vision deficiency).
-fr_group_styles <- function(groups, base_colour = NULL, base_symbol = "circle", base_dash = "solid") {
+
+# Named colour per group. A single group outside a multi-group reference (e.g. no
+# group variable, or the combined groups) gets the single-series colour.
+group_colours <- function(groups, all_levels = NULL, single = BIOMAS_COL$kss) {
+  groups <- as.character(groups)
+  if (!length(groups)) return(setNames(character(), character()))
+  ref <- unique(as.character(c(all_levels, groups)))
+  if (length(ref) <= 1L || (length(groups) == 1L && !groups %in% as.character(all_levels)))
+    return(setNames(rep(single, length(groups)), groups))
+  k <- biomas_group_slots(groups, all_levels)
+  setNames(BIOMAS_GROUP_COLORS[((k - 1L) %% length(BIOMAS_GROUP_COLORS)) + 1L], groups)
+}
+
+# Helper: one visual style per group. With one series, the outcome keeps its own
+# colour, marker and dash. With groups, colour and dash follow the group (DANCE
+# palette, keyed by name over all groups) and the marker shape keeps the
+# outcome's identity (circle = KSS, triangle = VAS, square = PVT); past eight
+# groups the open marker variant is used.
+fr_group_styles <- function(groups, base_colour = NULL, base_symbol = "circle", base_dash = "solid", all_levels = NULL) {
   groups <- as.character(groups); n <- length(groups)
   if (!n) return(list(colour = setNames(character(), character()), symbol = setNames(character(), character()),
                       dash = setNames(character(), character())))
-  if (is.null(base_colour)) colour <- group_colours(groups)
-  else if (n == 1L) colour <- setNames(base_colour, groups)
-  else {
-    mix <- function(hex, target, w) { a <- grDevices::col2rgb(hex); b <- grDevices::col2rgb(target)
-      v <- round((1 - w) * a + w * b); grDevices::rgb(v[1], v[2], v[3], maxColorValue = 255) }
-    colour <- setNames(grDevices::colorRampPalette(c(mix(base_colour, "#000000", .45), base_colour,
-                                                     mix(base_colour, "#ffffff", .40)))(n), groups)
-  }
-  families <- list(
-    circle = c("circle", "circle-open", "circle-x", "circle-cross", "circle-open-dot", "circle-dot"),
-    "triangle-up" = c("triangle-up", "triangle-up-open", "triangle-down", "triangle-down-open", "triangle-left", "triangle-right"),
-    square = c("square", "square-open", "square-x", "square-cross", "square-open-dot", "square-dot"),
-    diamond = c("diamond", "diamond-open", "diamond-x", "diamond-cross", "diamond-open-dot", "diamond-dot"))
-  fam <- families[[base_symbol]] %||% c(base_symbol, families$diamond)
-  dashes <- unique(c(base_dash, "solid", "dash", "dot", "dashdot", "longdash", "longdashdot"))
+  single <- base_colour %||% BIOMAS_COL$kss
+  colour <- group_colours(groups, all_levels, single)
+  ref <- unique(as.character(c(all_levels, groups)))
+  if (length(ref) <= 1L || (n == 1L && !groups %in% as.character(all_levels)))   # one series, as in group_colours()
+    return(list(colour = colour, symbol = setNames(rep(base_symbol, n), groups), dash = setNames(rep(base_dash, n), groups)))
+  k <- biomas_group_slots(groups, all_levels)
   list(colour = colour,
-       symbol = setNames(if (n == 1L) base_symbol else rep_len(fam, n), groups),
-       dash   = setNames(if (n == 1L) base_dash else rep_len(dashes, n), groups))
+       symbol = setNames(ifelse(k > length(BIOMAS_GROUP_COLORS), paste0(base_symbol, "-open"), base_symbol), groups),
+       dash = setNames(BIOMAS_GROUP_DASH[((k - 1L) %% length(BIOMAS_GROUP_DASH)) + 1L], groups))
 }
 add_outcome_overlay <- function(p, emp_df, value_col, yaxis = "y",
                                 show_indiv = FALSE, show_mean = TRUE,
                                 label_prefix = "Observed",
                                 line_dash = "solid", marker_symbol = "circle",
-                                y_clip = NULL, color_override = NULL) {
+                                y_clip = NULL, color_override = NULL,
+                                all_groups = attr(emp_df, "all_groups")) {
   if (is.null(emp_df) || nrow(emp_df) == 0 || !(show_indiv || show_mean)) return(p)
 
   groups   <- sort(unique(emp_df$group))
@@ -1333,7 +1356,7 @@ add_outcome_overlay <- function(p, emp_df, value_col, yaxis = "y",
   # Each group also gets its own marker variant and line dash (and, when the
   # outcome colour is fixed, its own shade of that colour), so groups within
   # one outcome stay distinguishable without losing the outcome's identity.
-  sty <- fr_group_styles(groups, color_override, marker_symbol, line_dash)
+  sty <- fr_group_styles(groups, color_override, marker_symbol, line_dash, all_levels = all_groups)
   grp_cols <- sty$colour
 
   if (show_indiv) {
@@ -1705,13 +1728,13 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     wake <- res; wake[[mcol]][!wake$wake] <- NA_real_
 
     groups   <- sort(unique(cd$group))
-    grp_cols <- group_colours(groups)
+    grp_cols <- group_colours(groups, group_choices(), switch(prefix, vas = BIOMAS_COL$vas, pvtlap = BIOMAS_COL$pvt, BIOMAS_COL$kss))
     err_col  <- if (isTRUE(input[[err_type_input]] == "sem")) "obs_sem" else "obs_sd"
 
     p <- plot_ly(wake, x = ~time_h, y = wake[[mcol]],
                 type = "scatter", mode = "lines",
                 name = paste0(label, " model"),
-                line = list(color = "#2980b9", width = 2.5))
+                line = list(color = BIOMAS_COL$model, width = 2.5))
 
     for (grp in groups) {
       d_g <- cd[cd$group == grp, ]
@@ -1741,7 +1764,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     cd <- tryCatch(comp_data(), error = function(e) NULL)
     req(!is.null(cd) && nrow(cd) >= 1)
     groups   <- sort(unique(cd$group))
-    grp_cols <- group_colours(groups)
+    grp_cols <- group_colours(groups, group_choices(), switch(prefix, vas = BIOMAS_COL$vas, pvtlap = BIOMAS_COL$pvt, BIOMAS_COL$kss))
     err_col  <- if (isTRUE(input[[err_type_input]] == "sem")) "obs_sem" else "obs_sd"
 
     vals  <- c(cd$pred, cd$obs_mean)
@@ -1751,7 +1774,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
 
     p <- plot_ly() %>%
       add_lines(x = ax_range, y = ax_range, name = "y = x (perfect fit)",
-               line = list(color = "#999", dash = "dash", width = 1.5))
+               line = list(color = BIOMAS_COL$neutral, dash = "dash", width = 1.5))
 
     for (grp in groups) {
       d_g <- cd[cd$group == grp & !is.na(cd$pred), ]
@@ -1783,7 +1806,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     for (grp in groups) {
       d_g <- cd[cd$group == grp & !is.na(cd$residual), ]
       d_g <- d_g[order(d_g$time_h), ]
-      col_vec <- ifelse(d_g$residual >= 0, "#2980b9", "#c0392b")
+      col_vec <- ifelse(d_g$residual >= 0, BIOMAS_COL$above, BIOMAS_COL$below)
       lbl <- if (length(groups) <= 1) "Residual" else paste0("Residual: ", grp)
       p <- add_bars(p, data = d_g, x = ~time_h, y = ~residual, name = lbl,
                     marker = list(color = col_vec, line = list(color = "white", width = 0.5)),
@@ -1792,7 +1815,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     }
     p %>% layout(xaxis = fr_xaxis_clock(res,fr_clock_step_from_input(input)),
                 yaxis = list(title = "Residual (pred - obs)", zeroline = TRUE,
-                             zerolinecolor = "#333", zerolinewidth = 1.5, gridcolor = "#eee"),
+                             zerolinecolor = BIOMAS_COL$neutral, zerolinewidth = 1.5, gridcolor = "#eee"),
                 barmode = "group", legend = list(orientation = "h", y = -0.35), margin = list(t = 5),
                 plot_bgcolor = "#fefefe", paper_bgcolor = "#fefefe")
   })
@@ -2408,7 +2431,7 @@ biomas_calib_box <- function(prefix) {
 
 ui <- dashboardPage(
   skin = "blue",
-  dashboardHeader(title = "BioMas 1.3.9"),
+  dashboardHeader(title = "BioMas 1.3.10"),
   dashboardSidebar(
     sidebarMenu(id = "tabs",
       menuItem("Schedule",   tabName = "schedule", icon = icon("bed")),
@@ -2824,7 +2847,7 @@ ui <- dashboardPage(
             box(collapsible=TRUE,title = "Subjective sleepiness (KSS) & PVT lapses / 10 min — with empirical overlays",
                 width = 12, status = "primary", solidHeader = TRUE,
               plotlyOutput("plt_kss_pvt", height = "340px"),
-              helpText("Circles = observed KSS, triangles = VAS/other-scale rescaled to a KSS-equivalent, squares = observed PVT lapses (when loaded). When several groups are shown, each group within an outcome has its own shade, marker variant (filled, open, crossed, inverted) and line dash; the legend names each group.")
+              helpText("Circles = observed KSS, triangles = VAS/other-scale rescaled to a KSS-equivalent, squares = observed PVT lapses (when loaded). When several groups are shown, each group has its own colour and line dash (the same in every plot), and the marker shape still shows the outcome; the legend names each group.")
             )
           ),
           fluidRow(
@@ -3092,9 +3115,28 @@ fr_risk_bands <- function(y0 = 0, y1 = 1, n = 60, alpha = 0.30) {
     fillcolor = hex_to_rgba(cols[i], alpha), line = list(width = 0)))
 }
 
+# The same two helpers in the DANCE colour scheme (green -> light orange ->
+# orange -> pink), used by the plots; the functions above are kept unchanged.
+biomas_risk_colour <- function(kss) {
+  kss <- pmin(pmax(kss, 1), 9)
+  stops <- c(1, 4, 6, 9)
+  seg <- findInterval(kss, stops, all.inside = TRUE)
+  t <- (kss - stops[seg]) / (stops[seg + 1L] - stops[seg])
+  vapply(seq_along(kss), function(i)
+    grDevices::colorRampPalette(BIOMAS_COL$bands[c(seg[i], seg[i] + 1L)])(101)[round(t[i] * 100) + 1L], character(1))
+}
+biomas_risk_bands <- function(y0 = 0, y1 = 1, n = 60, alpha = 0.30) {
+  ys  <- seq(y0, y1, length.out = n + 1L)
+  mid <- (head(ys, -1L) + tail(ys, -1L)) / 2
+  cols <- biomas_risk_colour(1 + 8 * mid)
+  lapply(seq_len(n), function(i) list(type = "rect", layer = "below", xref = "paper",
+    x0 = 0, x1 = 1, y0 = ys[i], y1 = ys[i + 1L],
+    fillcolor = hex_to_rgba(cols[i], alpha), line = list(width = 0)))
+}
+
 sleep_shapes <- function(res,y0=0,y1=1) {
   s<-attr(res,"bundle")$inputs$schedule
-  lapply(seq_len(nrow(s)),function(i)list(type="rect",layer="below",fillcolor="rgba(174,214,241,0.35)",
+  lapply(seq_len(nrow(s)),function(i)list(type="rect",layer="below",fillcolor=BIOMAS_COL$sleep,
     line=list(width=0),x0=s$onset_h[i],x1=s$offset_h[i],y0=y0,y1=y1,yref="paper"))
 }
 
@@ -3527,20 +3569,21 @@ server <- function(input,output,session) {
   make_xaxis<-function(res)fr_xaxis_clock(res,fr_clock_step_from_input(input))
   saved_observations<-function(m){
     b<-valid_bundle();d<-b$results$comparisons[[m]]$observations;if(is.null(d))return(NULL)
-    d<-d[d$exclusion=="",,drop=FALSE];d[[if(m=="PVT")"PVT"else"KSS"]]<-d$value;d
+    all_groups<-sort(unique(as.character(d$group)))
+    d<-d[d$exclusion=="",,drop=FALSE];d[[if(m=="PVT")"PVT"else"KSS"]]<-d$value;attr(d,"all_groups")<-all_groups;d
   }
   output$plt_kss_pvt<-renderPlotly({
     res<-sim_results();wake<-res;wake$KSS[!wake$wake]<-NA_real_;wake$PVT[!wake$wake]<-NA_real_
     has_pvt<-!is.null(pvt_emp())
-    p<-plot_ly(wake,x=~time_h)%>%add_lines(y=~KSS,name="KSS model prediction",yaxis="y",line=list(color="#2980b9",width=2.5))
-    if(has_pvt)p<-add_lines(p,y=~PVT,name="PVT model prediction",yaxis="y2",line=list(color="#c0392b",width=2,dash="dash"))
+    p<-plot_ly(wake,x=~time_h)%>%add_lines(y=~KSS,name="KSS model prediction",yaxis="y",line=list(color=BIOMAS_COL$model,width=2.5))
+    if(has_pvt)p<-add_lines(p,y=~PVT,name="PVT model prediction",yaxis="y2",line=list(color=BIOMAS_COL$model,width=2,dash="dash"))
     for(m in c("KSS","VAS",if(has_pvt)"PVT")){
       key<-tolower(m)
       p<-add_outcome_overlay(p,saved_observations(m),if(m=="PVT")"PVT"else"KSS",yaxis=if(m=="PVT")"y2"else"y",
         show_indiv=isTRUE(input[[paste0(key,"_show_indiv")]]),show_mean=isTRUE(input[[paste0(key,"_show_mean")]]),
         label_prefix=if(m=="VAS")"VAS (KSS-rescaled)"else paste(m,"observed"),
         marker_symbol=switch(m,KSS="circle",VAS="triangle-up",PVT="square"),
-        color_override=switch(m,KSS="#e74c3c",VAS="#e67e22",PVT="#8e44ad"))
+        color_override=switch(m,KSS=BIOMAS_COL$kss,VAS=BIOMAS_COL$vas,PVT=BIOMAS_COL$pvt))
     }
     lay<-list(xaxis=make_xaxis(res),yaxis=list(title="KSS",autorange=TRUE,gridcolor="#eee"),
       shapes=sleep_shapes(res),legend=list(orientation="h",y=-.30),margin=list(r=if(has_pvt)60 else 10,t=10),
@@ -3550,18 +3593,18 @@ server <- function(input,output,session) {
   })
   output$plt_risk<-renderPlotly({
     res<-sim_results();overlay<-isTRUE(input$risk_overlay_sleep);mapped<-overlay&&identical(input$risk_overlay_scale,"risk")
-    p<-plot_ly(res,x=~time_h,y=~Risk,name="Composite impairment index",type="scatter",mode="lines",line=list(color="#8e44ad",width=2))
+    p<-plot_ly(res,x=~time_h,y=~Risk,name="Composite impairment index",type="scatter",mode="lines",line=list(color=BIOMAS_COL$model,width=2.5))
     # Anchor the right axis even when observed overlays are disabled.
     p<-add_trace(p,x=c(0,max(res$time_h)),y=c(1,9),yaxis="y2",inherit=FALSE,
       type="scatter",mode="markers",marker=list(opacity=0),showlegend=FALSE,hoverinfo="skip")
     threshold<-attr(res,"bundle")$inputs$exposure$threshold
-    p<-add_lines(p,x=c(0,max(res$time_h)),y=rep(threshold,2),inherit=FALSE,name="Illustrative threshold",line=list(color="#888888",dash="dot",width=1))
+    p<-add_lines(p,x=c(0,max(res$time_h)),y=rep(threshold,2),inherit=FALSE,name="Illustrative threshold",line=list(color=BIOMAS_COL$neutral,dash="dot",width=1.5))
     if(overlay)for(m in c("KSS","VAS")){
       d<-saved_observations(m);if(is.null(d))next
       d$plotval<-if(mapped)(d$KSS-1)/8 else d$KSS;key<-tolower(m)
       p<-add_outcome_overlay(p,d,"plotval",yaxis=if(mapped)"y"else"y2",show_indiv=isTRUE(input[[paste0(key,"_show_indiv")]]),
         show_mean=isTRUE(input[[paste0(key,"_show_mean")]]),label_prefix=if(m=="VAS")"VAS (KSS-rescaled)"else"KSS observed",
-        marker_symbol=if(m=="VAS")"triangle-up"else"circle",color_override=if(m=="VAS")"#e67e22"else"#e74c3c")
+        marker_symbol=if(m=="VAS")"triangle-up"else"circle",color_override=if(m=="VAS")BIOMAS_COL$vas else BIOMAS_COL$kss)
     }
     if(isTRUE(input$risk_overlay_pvt)){
       d<-saved_observations("PVT")
@@ -3570,10 +3613,10 @@ server <- function(input,output,session) {
         d$plotval<-pmin(pmax(d$PVT,0)/pvt_ceiling,1)
         p<-add_outcome_overlay(p,d,"plotval",yaxis="y",show_indiv=isTRUE(input$pvt_show_indiv),
           show_mean=isTRUE(input$pvt_show_mean),label_prefix="PVT observed (mapped)",marker_symbol="square",
-          color_override="#8e44ad")
+          color_override=BIOMAS_COL$pvt)
       }
     }
-    lay<-list(xaxis=make_xaxis(res),yaxis=list(title="Index [0–1], not probability",range=c(0,1.02),fixedrange=TRUE),shapes=c(fr_risk_bands(),sleep_shapes(res)),
+    lay<-list(xaxis=make_xaxis(res),yaxis=list(title="Index [0–1], not probability",range=c(0,1.02),fixedrange=TRUE),shapes=c(biomas_risk_bands(),sleep_shapes(res)),
       legend=list(orientation="h",y=-.35),margin=list(t=25,b=100,r=320),plot_bgcolor="#fefefe",paper_bgcolor="#fefefe")
     lay$yaxis2<-biomas_kss_axis()
     do.call(plotly::layout,c(list(p),lay))
@@ -3581,7 +3624,7 @@ server <- function(input,output,session) {
   output$plt_states<-renderPlotly({
     res<-sim_results();req(input$state_metric,input$state_variable)
     col<-if(input$state_variable=="c")"c"else paste(input$state_variable,input$state_metric,sep="_")
-    plot_ly(res,x=~time_h,y=res[[col]],type="scatter",mode="lines",name=col,line=list(color="#2980b9",width=2))%>%
+    plot_ly(res,x=~time_h,y=res[[col]],type="scatter",mode="lines",name=col,line=list(color=BIOMAS_COL$model,width=2))%>%
       layout(xaxis=make_xaxis(res),yaxis=list(title=col,autorange=TRUE),shapes=sleep_shapes(res),margin=list(t=10),plot_bgcolor="#fefefe",paper_bgcolor="#fefefe")
   })
   output$tbl_preds<-renderDT({res<-sim_results();d<-res[res$wake&abs(res$time_h-round(res$time_h))<1e-9,c("time_h","clock_h","KSS","PVT","Risk")]

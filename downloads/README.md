@@ -53,7 +53,15 @@ run on the target operating system. Get them from the **Actions** tab
 (*Build BSRT desktop apps* → *Run workflow*), or from the Releases page if a
 version tag has been pushed. See `BSRT-desktop/README.md`.
 
-## BioMas_1.3.9.zip — biomathematical sleep model (R/Shiny), latest
+## BioMas_1.3.10.zip — biomathematical sleep model (R/Shiny), latest
+
+A copy of `/BioMas` (BioMas 1.3.10). Same as 1.3.9, with plot colours in the
+DANCE app's scheme: teal, pink, green and orange group colours keyed by group
+name (with a dash per group), dark-neutral model lines and DANCE-coloured
+impairment bands. Unzip it and run `shiny::runApp("BioMas_1.3.10")` from the
+parent folder; `README.md` inside lists the required packages.
+
+## BioMas_1.3.9.zip — biomathematical sleep model (R/Shiny)
 
 A copy of `/BioMas` (BioMas 1.3.9). Same as 1.3.8, with pairwise comparisons
 between subgroups (Dunn's test on per-participant fit, permutation tests on

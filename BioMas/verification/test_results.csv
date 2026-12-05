@@ -13,10 +13,10 @@
 "clock input counts and elapsed alignment are explicit",12,0,FALSE,0,12
 "numeric clock interpretation is opt-in and supports midnight",16,0,FALSE,0,16
 "fr_combine_groups builds subgroup combinations and leaves single variables untouched",12,0,FALSE,0,12
-"fr_group_styles gives every group its own marker, dash and shade",11,0,FALSE,0,11
+"group styles follow the DANCE palette, keyed by group name",14,0,FALSE,0,14
 "combined group statistics reproduce the ungrouped analysis exactly",19,0,FALSE,0,19
 "deselected groups and a single remaining group behave as before",3,0,FALSE,0,3
-"Results plots give groups distinct styles and no graph says unvalidated",12,0,FALSE,0,12
+"Results plots give groups distinct styles and no graph says unvalidated",18,0,FALSE,0,18
 "every information popup has a formula-bearing body and resolvable references",103,0,FALSE,0,103
 "fit per subgroup matches the value boxes and the tests are reproducible",17,0,FALSE,0,17
 "subgroup fit handles one group, within-subject groups and a null permutation",8,0,FALSE,0,8

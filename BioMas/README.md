@@ -1,6 +1,17 @@
-# BioMas 1.3.9 — Biomathematical Sleep Modeling
+# BioMas 1.3.10 — Biomathematical Sleep Modeling
 
-Version 1.3.9 adds **pairwise comparisons between subgroups** (table 4). Version 1.3.8 added **Holm- and Bonferroni-adjusted p-values** to the subgroup tests table. Version 1.3.7 introduced the **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
+Version 1.3.10 changes the **plot colours to the DANCE app's scheme** (see below). Version 1.3.9 added **pairwise comparisons between subgroups** (table 4). Version 1.3.8 added **Holm- and Bonferroni-adjusted p-values** to the subgroup tests table. Version 1.3.7 introduced the **goodness-of-fit table per subgroup, with tests of whether the subgroups differ**. The model, its parameters and all existing statistics are unchanged from 1.3.6.
+
+## Colour scheme (shared with DANCE)
+
+The plots use the DANCE palette: four hue families, teal `#00b0be`, pink `#f45f74`, green `#98c127` and orange `#ffb255`, with their light partners `#8fd7d7`, `#ff8ca1`, `#bdd373` and `#ffcd8e` for groups 5–8.
+
+- **Groups**: colour and line dash follow the group **name**, sorted over all groups. A group keeps its colour in every plot and when other groups are deselected. Each group also has its own dash (solid, dash, dot, dash-dot, …), so groups stay distinguishable past four hues and in greyscale. The marker shape still shows the outcome: circle = KSS, triangle = VAS, square = PVT.
+- **One series** (no group variable): KSS teal, VAS pink, PVT green.
+- **Model predictions** and the composite index are a dark neutral (`#33322e`). PVT is dashed. Thresholds, the identity line and the zero line are a mid neutral (`#7a7873`). These roles are deliberately outside the group palette, so a model line never looks like a group.
+- **Residual bars**: teal above zero, pink below. **Sleep periods**: a light slate tint. **Composite-index background**: green → light orange → orange → pink with increasing impairment.
+
+The supplied colour functions (`fr_risk_colour`, `fr_risk_bands`) are kept unchanged; the plots use `biomas_risk_colour` and `biomas_risk_bands`.
 
 ## Fit per subgroup and tests
 
@@ -36,10 +47,10 @@ How to read the results:
 Stop the previous app. Extract the ZIP and run, from its parent folder:
 
 ```r
-shiny::runApp("BioMas_1.3.9")
+shiny::runApp("BioMas_1.3.10")
 ```
 
-or open `BioMas_1.3.9/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.9**.
+or open `BioMas_1.3.10/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.10**.
 
 Required packages:
 
@@ -56,14 +67,14 @@ install.packages(c(
 Cite the model and the software separately.
 
 - **Model:** McCauley ME, McCauley P, Kalachev LV, Banks S, Dinges DF, Van Dongen HPA. The dynamics of neurobehavioral impairment and recovery sleep: improved biomathematical modeling for fatigue risk management in operational settings. *Front Environ Health*. 2024;3:1362755. doi:10.3389/fenvh.2024.1362755
-- **Software:** BioMas version 1.3.9 (R/Shiny), source code at `https://github.com/omairess/omairess/tree/<commit>/BioMas`. Use a link to a specific commit or release tag rather than to a branch, so readers see exactly the version you used. The version is shown in the dashboard header and recorded in every exported bundle and CSV.
+- **Software:** BioMas version 1.3.10 (R/Shiny), source code at `https://github.com/omairess/omairess/tree/<commit>/BioMas`. Use a link to a specific commit or release tag rather than to a branch, so readers see exactly the version you used. The version is shown in the dashboard header and recorded in every exported bundle and CSV.
 - **Statistics:** cite the methods behind the statistics you report. Each (i) popup lists its references with DOIs.
 
 For a citable, permanent DOI, create a GitHub release of the version you used and archive it on Zenodo, whose GitHub integration assigns a DOI to each release.
 
 ## Tests
 
-From the extracted `BioMas_1.3.9` folder:
+From the extracted `BioMas_1.3.10` folder:
 
 ```r
 install.packages("testthat") # required only for tests
@@ -71,7 +82,7 @@ source("run_tests.R")
 source("tests/core_checks.R")
 ```
 
-`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, the Holm and Bonferroni values equal `p.adjust`, Dunn's test equals `rstatix::dunn_test` (when rstatix is installed), pairwise group-level differences equal the table-1 differences, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
+`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. It also checks the subgroup table: each group row and the total row equal the value boxes, the Kruskal-Wallis results equal a direct calculation, the Holm and Bonferroni values equal `p.adjust`, Dunn's test equals `rstatix::dunn_test` (when rstatix is installed), pairwise group-level differences equal the table-1 differences, group colours and dashes follow the DANCE palette by group name, results are reproducible and leave R's random-number state unchanged, and the popup renders and downloads. Logs from this release are in `verification/`.
 
 ---
 

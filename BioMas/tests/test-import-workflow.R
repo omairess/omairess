@@ -104,7 +104,7 @@ testthat::test_that("restored entries survive initial loading and origin validat
 })
 testthat::test_that("branding and original layout are retained", {
   html<-as.character(ui)
-  testthat::expect_match(html,"BioMas 1.3.9",fixed=TRUE)
+  testthat::expect_match(html,"BioMas 1.3.10",fixed=TRUE)
   testthat::expect_match(html,"Biomathematical Sleep Modeling",fixed=TRUE)
   for(tab in c("schedule","params","results","compare","export"))testthat::expect_match(html,paste0('id="shiny-tab-',tab,'"'),fixed=TRUE)
   testthat::expect_false(grepl("FaRiMa|FaRiMaTo|Provenance",html))
@@ -147,7 +147,7 @@ testthat::test_that("VAS scaling controls and added comparison UI survive clock 
     testthat::expect_identical(imported$VAS()$settings$vas_max,200)
   })
   html<-as.character(ui)
-  for(label in c("Suggest calibration","vas_target","kss_ui_subjects","state_variable","BioMas 1.3.9"))
+  for(label in c("Suggest calibration","vas_target","kss_ui_subjects","state_variable","BioMas 1.3.10"))
     testthat::expect_match(html,label,fixed=TRUE)
 })
 

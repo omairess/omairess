@@ -38,21 +38,30 @@ testthat::test_that("fr_combine_groups builds subgroup combinations and leaves s
   testthat::expect_false(identical(three$group,"SEX & AGE"))
 })
 
-testthat::test_that("fr_group_styles gives every group its own marker, dash and shade", {
-  g<-c("a","b","c","d")
-  s<-fr_group_styles(g,"#e67e22","triangle-up")
+testthat::test_that("group styles follow the DANCE palette, keyed by group name", {
+  g<-c("d","b","a","c")
+  s<-fr_group_styles(g,BIOMAS_COL$vas,"triangle-up")
   testthat::expect_identical(names(s$colour),g)
-  testthat::expect_equal(length(unique(s$colour)),4)
-  testthat::expect_equal(length(unique(s$symbol)),4)
-  testthat::expect_equal(length(unique(s$dash)),4)
-  testthat::expect_true(all(grepl("^triangle",s$symbol)))
-  testthat::expect_identical(unname(s$symbol[["a"]]),"triangle-up")
-  one<-fr_group_styles("All","#e74c3c","circle","solid")
-  testthat::expect_identical(unname(one$colour),"#e74c3c")
-  testthat::expect_identical(unname(one$symbol),"circle");testthat::expect_identical(unname(one$dash),"solid")
-  free<-fr_group_styles(g,NULL,"square")
-  testthat::expect_identical(free$colour,group_colours(g))
-  testthat::expect_true(all(grepl("^square",free$symbol)))
+  # Sorted reference: a, b, c, d take the four medium hues in order.
+  testthat::expect_identical(unname(s$colour[c("a","b","c","d")]),c("#00b0be","#f45f74","#98c127","#ffb255"))
+  testthat::expect_identical(unname(s$dash[c("a","b","c","d")]),c("solid","dash","dot","dashdot"))
+  testthat::expect_true(all(s$symbol=="triangle-up"))          # marker shape = outcome
+  # Colour follows the name: a subset keeps the colours it had in the full set.
+  sub<-fr_group_styles(c("c","a"),BIOMAS_COL$kss,"circle",all_levels=g)
+  testthat::expect_identical(sub$colour[["c"]],s$colour[["c"]]);testthat::expect_identical(sub$dash[["a"]],"solid")
+  only<-fr_group_styles("c",BIOMAS_COL$kss,"circle",all_levels=g)
+  testthat::expect_identical(only$colour[["c"]],"#98c127")
+  # One series: the outcome's own colour, marker and dash.
+  one<-fr_group_styles("All",BIOMAS_COL$pvt,"square","solid")
+  testthat::expect_identical(unname(one$colour),"#98c127")
+  testthat::expect_identical(unname(one$symbol),"square");testthat::expect_identical(unname(one$dash),"solid")
+  comb<-fr_group_styles("Selected groups combined",BIOMAS_COL$kss,"circle",all_levels=g)
+  testthat::expect_identical(unname(comb$colour),"#00b0be")
+  # Past four hues the light partners appear; past eight the open marker.
+  many<-fr_group_styles(sprintf("g%02d",1:10),NULL,"circle")
+  testthat::expect_identical(unname(many$colour[5:8]),c("#8fd7d7","#ff8ca1","#bdd373","#ffcd8e"))
+  testthat::expect_identical(unname(many$symbol[9:10]),c("circle-open","circle-open"))
+  testthat::expect_identical(group_colours("All"),c(All="#00b0be"))
 })
 
 testthat::test_that("combined group statistics reproduce the ungrouped analysis exactly", {
@@ -128,8 +137,9 @@ testthat::test_that("Results plots give groups distinct styles and no graph says
     grp_upload(session,f,c("SEX","AGE"))
     session$setInputs(kss_show_indiv=TRUE,btn_run=1)
     js<-paste(as.character(output$plt_kss_pvt),collapse="")
-    for(sym in c("\"circle\"","circle-open","circle-x","circle-cross"))testthat::expect_match(js,sym,fixed=TRUE)
+    for(col in c("#00b0be","#f45f74","#98c127","#ffb255","#33322e"))testthat::expect_match(js,col,fixed=TRUE)
     for(dash in c("\"dash\"","\"dot\"","\"dashdot\""))testthat::expect_match(js,dash,fixed=TRUE)
+    for(old in c("#e74c3c","#e67e22","#8e44ad","#2980b9","#c0392b"))testthat::expect_false(grepl(old,js,fixed=TRUE),info=old)
     testthat::expect_match(js,"KSS observed: F & old (mean +/- SD)",fixed=TRUE)
     testthat::expect_false(grepl("unvalidated",js,ignore.case=TRUE))
     session$setInputs(risk_overlay_sleep=TRUE,risk_overlay_scale="risk")
@@ -247,7 +257,7 @@ testthat::test_that("the subgroup popup opens, renders three tables and download
     testthat::expect_match(tst,"p (Holm)",fixed=TRUE)
     testthat::expect_match(tst,"p (Bonferroni)",fixed=TRUE)
     csv<-readLines(output$kss_gf_csv)
-    testthat::expect_match(csv[1],"BioMas 1.3.9",fixed=TRUE)
+    testthat::expect_match(csv[1],"BioMas 1.3.10",fixed=TRUE)
     testthat::expect_true(any(grepl("^# table 3: tests",csv)))
     testthat::expect_true(any(grepl("Kruskal-Wallis",csv)))
     testthat::expect_true(any(grepl("p_holm",csv,fixed=TRUE)&grepl("p_bonferroni",csv,fixed=TRUE)))
