@@ -1,4 +1,70 @@
-# BioMas 1.3.5 — Biomathematical Sleep Modeling
+# BioMas 1.3.6 — Biomathematical Sleep Modeling
+
+Version 1.3.6 changes the comparison interface: subgroup combinations, a choice of statistical unit for grouped data, information popups with formulas and references for every fit statistic, distinct plot styles per group, and explained simulation settings. The model equations, parameters and calculation functions are unchanged from 1.3.5.
+
+## Why the statistics change when a group variable is chosen
+
+Parameters are never averaged per group. The model is simulated once and gives one prediction per time point. What changes is the unit of comparison:
+
+- **No group variable:** one observed mean per time point (T points), each the mean over all participants.
+- **Group variable:** one observed mean per group and time point (G × T cells), each cell weighted equally, whatever its size.
+
+The same model prediction is compared with every group's mean, so differences between groups count as prediction error. With equal group sizes, the mean squared error over cells is exactly (prediction − total mean)² plus the between-group variance. Pearson r and the group CCC are also computed on different points. CCC (individual) and the per-subject CCC use the same individual observations either way, so they change only if rows without a group label are dropped.
+
+*Comparison → Group-level statistics use* now offers **One mean per time point over the selected groups combined**. With all groups selected, this reproduces the ungrouped analysis exactly. The tests check this. **Suggest calibration** always scores the group-by-time cells.
+
+## Subgroup combinations
+
+The importer's **Group variable(s)** field accepts several variables. With SEX and AGE selected, the groups become `F & 18-30`, `M & 51-65` and so on. A participant missing a label on any chosen variable has no combined group and is excluded. A group variable cannot also be a measurement column. Try it with `examples/kss_groups_example.csv` (simulated data: 24 participants, SEX × AGE, KSS at 10:00–22:00 with Study start 08:00).
+
+## Information popups
+
+Each fit statistic has an (i) button that opens a popup. It gives a plain-language summary, the formula used (rendered with MathJax) and references with DOIs. The popups cover RMSE, MAE, bias (new value box: mean of model − observed), Pearson r, CCC (group), CCC (individual), CCC (per-subject mean), cross-outcome CCC, the calibration search, the group statistical unit and the two simulation settings.
+
+## Group styles in the Results plots
+
+Each outcome keeps its colour and marker family: red circles for KSS, orange triangles for VAS, purple squares for PVT. Within an outcome, each group now has its own shade, marker variant (filled, open, crossed, dotted, inverted) and line dash, and the legend names it. The coding is redundant, so groups stay distinguishable in greyscale and for colour-vision deficiency. "Unvalidated" no longer appears in graph labels. Status texts and tables still state the validation status.
+
+## Simulation settings
+
+- **Output spacing**: the time step of the stored prediction curve, which is plotted and exported. The ODEs are solved with an adaptive solver (deSolve lsoda) that also stops at every sleep/wake transition and observation time. Observations are compared with predictions at their exact times, so fit statistics do not depend on the spacing. A finer spacing gives smoother curves, larger exports and slightly more precise exposure (time-above-threshold) summaries, which are integrated between stored points.
+- **Display / comparison: raw or bounded**: raw is the model output p = p_f + q + ξh, which can go below the scale's floor or above its ceiling. Bounded clips it to the scale's range (KSS 1–9, PVT lapses ≥ 0) before plotting and before every fit statistic. Raw shows the model as published and is the better choice for judging or calibrating the fit: bounding hides how far predictions overshoot and creates flat segments, which changes RMSE, r and CCC. Bounded matches what a participant can actually report.
+
+## Run
+
+Stop the previous app. Extract the ZIP and run, from its parent folder:
+
+```r
+shiny::runApp("BioMas_1.3.6")
+```
+
+or open `BioMas_1.3.6/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.6**.
+
+Required packages:
+
+```r
+install.packages(c(
+  "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly", "ggplot2",
+  "dplyr", "tidyr", "readr", "readxl", "haven", "lubridate",
+  "RColorBrewer", "deSolve", "digest"
+))
+```
+
+## Tests
+
+From the extracted `BioMas_1.3.6` folder:
+
+```r
+install.packages("testthat") # required only for tests
+source("run_tests.R")
+source("tests/core_checks.R")
+```
+
+`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. `tests/test-groups-and-info.R` covers subgroup combinations, the combined-groups statistics (checked to equal the ungrouped analysis exactly), per-group plot styles, the absence of "unvalidated" in graph labels, and every information popup. Logs from this release are in `verification/`.
+
+---
+
+# Earlier release notes (1.3.5)
 
 Version 1.3.5 adds **time-in-bed (bedtime-interval) schedule input** from actigraphy or sleep diaries and makes the model's **initial conditions explicit as a baseline time in bed**, defaulting to the baseline used in the 2024 model paper. The model equations, parameters and calculation functions are unchanged from 1.3.4.
 
@@ -39,38 +105,6 @@ Upload a CSV or Excel file with **one row per rest interval**: bedtime (lights o
 Validation is strict: a row with a missing bedtime or rise time, a rise time before its bedtime, time in bed over 24 h, or overlapping intervals stops the run and names the file rows. Blank rows are skipped. Runs record the column mapping, filter, format, per-night table and baseline assumption in the exported bundle.
 
 The epoch-by-epoch mode is renamed **Actigraphy epochs (sleep/wake scoring, experimental)**. It is unchanged, and its help text now points to the bedtime-interval mode for calibrated input.
-
-## Run
-
-Stop the previous app. Extract the ZIP and run, from its parent folder:
-
-```r
-shiny::runApp("BioMas_1.3.5")
-```
-
-or open `BioMas_1.3.5/app.R` in RStudio and click **Run App**. The dashboard header should show **BioMas 1.3.5**.
-
-Required packages:
-
-```r
-install.packages(c(
-  "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly", "ggplot2",
-  "dplyr", "tidyr", "readr", "readxl", "haven", "lubridate",
-  "RColorBrewer", "deSolve", "digest"
-))
-```
-
-## Tests
-
-From the extracted `BioMas_1.3.5` folder:
-
-```r
-install.packages("testthat") # required only for tests
-source("run_tests.R")
-source("tests/core_checks.R")
-```
-
-`tests/test-bedtime-intervals.R` covers local date-time parsing, date/time column joining, interval roles and clipping, overlap and order errors, circular-mean baselines across midnight, column proposals, the new defaults, and the full Shiny workflow with an Actiware-style REST/SLEEP export, including reproduction of the exported analysis. Logs from this release are in `verification/`.
 
 ---
 

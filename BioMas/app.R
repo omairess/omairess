@@ -1,4 +1,4 @@
-# BioMas 1.3.5 — corrected mathematical core, original preliminary interface retained.
+# BioMas 1.3.6 — corrected mathematical core, original preliminary interface retained.
 # Based on Farimato(prelim).R supplied on 18 September 2026.
 # Published model defaults are distinguished from unvalidated composite choices.
 # options(biomas.launch=FALSE) loads definitions without launching the app.
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({library(shiny);library(shinydashboard);library(s
 # To load functions without launching: options(biomas.launch = FALSE); source(...)
 # Sources and assumptions are documented beside the relevant controls and in exports.
 
-FR_VERSION <- "BioMas 1.3.5"
+FR_VERSION <- "BioMas 1.3.6"
 FR_REFERENCES <- c(
   model_2021 = "https://doi.org/10.1016/j.trf.2021.04.006",
   model_2024jtb = "https://doi.org/10.1016/j.jtbi.2024.111851",
@@ -646,6 +646,26 @@ fr_prepare_observations <- function(raw, settings, metric) {
   d
 }
 
+# Several grouping variables -> one combined label per row (e.g. "ELDERLY x F").
+# A row missing any of the chosen variables gets no label and is excluded by
+# fr_prepare_observations(), exactly as a single missing group label is.
+fr_combine_groups <- function(raw, vars, columns = character(), sep = " & ") {
+  vars <- unique(setdiff(as.character(vars), c("__none__", "")))
+  if (!length(vars)) return(list(data = raw, group = "__none__", vars = character()))
+  missing <- setdiff(vars, names(raw))
+  if (length(missing)) stop("Group variable(s) not found: ", paste(missing, collapse = ", "), call. = FALSE)
+  if (any(vars %in% columns)) stop("A group variable cannot also be a measurement column.", call. = FALSE)
+  if (length(vars) == 1L) return(list(data = raw, group = vars, vars = vars))
+  parts <- lapply(vars, function(v) { x <- trimws(as.character(raw[[v]])); x[!is.na(x) & !nzchar(x)] <- NA; x })
+  label <- do.call(paste, c(parts, sep = sep))
+  label[Reduce(`|`, lapply(parts, is.na))] <- NA_character_
+  # match() compares across encodings, so an existing column is never overwritten.
+  base <- enc2utf8(paste(vars, collapse = sep)); name <- base; k <- 0L
+  while (name %in% names(raw)) { k <- k + 1L; name <- paste0(base, ".", k) }
+  raw[[name]] <- label
+  list(data = raw, group = name, vars = vars)
+}
+
 # Lin's concordance correlation coefficient (1989): rho_c = 2*cov(p,o) /
 # (var(p)+var(o)+(mean(p)-mean(o))^2), using population (n-divisor) moments
 # per the original definition. Combines precision (Pearson r) and accuracy
@@ -757,6 +777,27 @@ fr_compare <- function(pred, observations, selected_groups, schedule, end, metri
   }))
   list(cells=cells,statistics=stats,observations=d,
        exclusions=d[d$exclusion!="",,drop=FALSE],selected_groups=selected_groups,selected_subjects=selected_subjects)
+}
+
+# Selected groups combined: one mean per time point over every kept subject
+# (subject-weighted), instead of one cell per group x time point with equal
+# cell weights as in fr_compare(). The model has one prediction per time point
+# whatever the group, so this equals an ungrouped analysis of the same rows.
+fr_combined_cells <- function(comparison, label = "Selected groups combined") {
+  cells <- comparison$cells
+  good <- comparison$observations[comparison$observations$exclusion == "", , drop = FALSE]
+  if (!nrow(good) || !nrow(cells)) return(cells[0, , drop = FALSE])
+  pred <- cells[!duplicated(cells$time_h), c("time_h", "pred_raw", "pred_bounded")]
+  out <- do.call(rbind, lapply(split(good, good$time_h), function(z) {
+    k <- match(z$time_h[1], pred$time_h)
+    if (is.na(k)) stop("A kept observation time has no model prediction.", call. = FALSE)
+    o <- mean(z$value); s <- sd(z$value); n <- nrow(z)
+    data.frame(group = label, occasion = paste(unique(z$occasion), collapse = "/"), time_h = z$time_h[1],
+      n = n, observed = o, SD = s, SEM = s/sqrt(n), pred_raw = pred$pred_raw[k], pred_bounded = pred$pred_bounded[k],
+      residual_raw = pred$pred_raw[k] - o, residual_bounded = pred$pred_bounded[k] - o, stringsAsFactors = FALSE)
+  }))
+  out <- out[order(out$time_h), , drop = FALSE]; rownames(out) <- NULL
+  out
 }
 
 fr_run <- function(inputs) {
@@ -893,7 +934,7 @@ FR_CORE_FUNCTIONS <- c("fr_scalar", "mccauley_params", "fr_parameters", "fr_empt
   "fr_exposure", "fr_parse_numbers", "fr_parse_times", "fr_parse_iso", "fr_origin", "fr_elapsed",
   "fr_repair_headers", "fr_read_table", "fr_actigraphy", "fr_cell_text", "fr_join_date_time",
   "fr_parse_local_datetime", "fr_bedtime_elapsed", "fr_bedtime_intervals", "fr_habitual_time_in_bed",
-  "fr_hhmm", "fr_guess_bedtime_columns", "fr_prepare_observations",
+  "fr_hhmm", "fr_guess_bedtime_columns", "fr_prepare_observations", "fr_combine_groups", "fr_combined_cells",
   "fr_fit_statistics", "fr_compare", "fr_run", "fr_code_snapshot", "fr_capture_run", "fr_export_script")
 
 # Explicit clocks only: indices and bare numeric suffixes never imply a clock.
@@ -1035,6 +1076,33 @@ group_colours <- function(groups) {
   cols<-if(length(groups)==1) "#e74c3c" else grDevices::colorRampPalette(RColorBrewer::brewer.pal(8,"Set2"))(length(groups))
   setNames(cols,groups)
 }
+# Helper: one visual style per group. The outcome keeps its colour family and
+# marker family (circle = KSS, triangle = VAS, square = PVT); groups differ by
+# shade, marker variant and line dash (redundant coding, readable in greyscale
+# and for colour-vision deficiency).
+fr_group_styles <- function(groups, base_colour = NULL, base_symbol = "circle", base_dash = "solid") {
+  groups <- as.character(groups); n <- length(groups)
+  if (!n) return(list(colour = setNames(character(), character()), symbol = setNames(character(), character()),
+                      dash = setNames(character(), character())))
+  if (is.null(base_colour)) colour <- group_colours(groups)
+  else if (n == 1L) colour <- setNames(base_colour, groups)
+  else {
+    mix <- function(hex, target, w) { a <- grDevices::col2rgb(hex); b <- grDevices::col2rgb(target)
+      v <- round((1 - w) * a + w * b); grDevices::rgb(v[1], v[2], v[3], maxColorValue = 255) }
+    colour <- setNames(grDevices::colorRampPalette(c(mix(base_colour, "#000000", .45), base_colour,
+                                                     mix(base_colour, "#ffffff", .40)))(n), groups)
+  }
+  families <- list(
+    circle = c("circle", "circle-open", "circle-x", "circle-cross", "circle-open-dot", "circle-dot"),
+    "triangle-up" = c("triangle-up", "triangle-up-open", "triangle-down", "triangle-down-open", "triangle-left", "triangle-right"),
+    square = c("square", "square-open", "square-x", "square-cross", "square-open-dot", "square-dot"),
+    diamond = c("diamond", "diamond-open", "diamond-x", "diamond-cross", "diamond-open-dot", "diamond-dot"))
+  fam <- families[[base_symbol]] %||% c(base_symbol, families$diamond)
+  dashes <- unique(c(base_dash, "solid", "dash", "dot", "dashdot", "longdash", "longdashdot"))
+  list(colour = colour,
+       symbol = setNames(if (n == 1L) base_symbol else rep_len(fam, n), groups),
+       dash   = setNames(if (n == 1L) base_dash else rep_len(dashes, n), groups))
+}
 add_outcome_overlay <- function(p, emp_df, value_col, yaxis = "y",
                                 show_indiv = FALSE, show_mean = TRUE,
                                 label_prefix = "Observed",
@@ -1048,7 +1116,11 @@ add_outcome_overlay <- function(p, emp_df, value_col, yaxis = "y",
   # color_override fixes one colour per outcome so they're distinguishable at
   # a glance instead of all landing on the same first group colour; groups
   # within a single outcome still get distinct colours when no override is set.
-  grp_cols <- if (!is.null(color_override)) setNames(rep(color_override, n_groups), groups) else group_colours(groups)
+  # Each group also gets its own marker variant and line dash (and, when the
+  # outcome colour is fixed, its own shade of that colour), so groups within
+  # one outcome stay distinguishable without losing the outcome's identity.
+  sty <- fr_group_styles(groups, color_override, marker_symbol, line_dash)
+  grp_cols <- sty$colour
 
   if (show_indiv) {
     for (grp in groups) {
@@ -1065,7 +1137,7 @@ add_outcome_overlay <- function(p, emp_df, value_col, yaxis = "y",
       p <- add_trace(p, inherit=FALSE, x = x_v, y = y_v, type = "scatter", mode = "lines",
                      yaxis = yaxis,
                      line = list(color = hex_to_rgba(unname(grp_cols[[grp]]), 0.30),
-                                 width = 0.9, dash = line_dash),
+                                 width = 0.9, dash = unname(sty$dash[[grp]])),
                      name = lbl, legendgroup = paste0("indiv_", label_prefix, "_", grp),
                      showlegend = TRUE, hoverinfo = "none")
     }
@@ -1105,8 +1177,8 @@ add_outcome_overlay <- function(p, emp_df, value_col, yaxis = "y",
                      type = "scatter", mode = "lines+markers", yaxis = yaxis,
                      legendgroup = paste0("mean_", label_prefix, "_", grp),
                      name = lbl,
-                     line   = list(color = col, width = 2, dash = line_dash),
-                     marker = list(color = col, size = 7, symbol = marker_symbol,
+                     line   = list(color = col, width = 2, dash = unname(sty$dash[[grp]])),
+                     marker = list(color = col, size = 8, symbol = unname(sty$symbol[[grp]]),
                                    line = list(color = col, width = 2)),
                      customdata  = ~n,
                      hovertemplate = paste0("<b>t = %{x:.1f} h</b><br>",
@@ -1134,12 +1206,22 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
   output[[paste0(prefix, "_ui_groups")]] <- renderUI({
     grps<-group_choices();req(length(grps))
     if (length(grps) <= 1) return(NULL)   # nothing to choose from
-    pickerInput(paste0(prefix, "_groups_selected"),
-                label    = "Groups included in plots and fit statistics:",
-                choices  = grps, selected = grps, multiple = TRUE,
-                options  = list(`actions-box` = TRUE,
-                                `selected-text-format` = "count > 3",
-                                `count-selected-text`  = "{0} of {1} groups"))
+    tagList(
+      pickerInput(paste0(prefix, "_groups_selected"),
+                  label    = "Groups included in plots and fit statistics:",
+                  choices  = grps, selected = grps, multiple = TRUE,
+                  options  = list(`actions-box` = TRUE,
+                                  `selected-text-format` = "count > 3",
+                                  `count-selected-text`  = "{0} of {1} groups")),
+      radioButtons(paste0(prefix, "_stat_unit"), "Group-level statistics use:",
+                   c("One mean per group and time point (groups compared separately)" = "cells",
+                     "One mean per time point over the selected groups combined" = "combined"),
+                   selected = isolate(input[[paste0(prefix, "_stat_unit")]]) %||% "cells"),
+      fr_info_button("stat_unit", "Why do the statistics change when a group variable is chosen?"))
+  })
+  stat_unit <- reactive({
+    u <- input[[paste0(prefix, "_stat_unit")]]
+    if (identical(u, "combined") && length(group_choices()) > 1) "combined" else "cells"
   })
 
   # ---- Participant selector -------------------------------------------
@@ -1167,7 +1249,7 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     metric<-switch(prefix,kss="KSS",vas="VAS",pvtlap="PVT",index="Index")
     z<-attr(res,"bundle")$results$comparisons[[metric]]
     req(!is.null(z))
-    d<-z$cells;scale<-input$prediction_scale
+    d<-if(identical(stat_unit(),"combined"))fr_combined_cells(z)else z$cells;scale<-input$prediction_scale
     data.frame(time_h=d$time_h,group=d$group,obs_mean=d$observed,obs_sd=d$SD,
       obs_sem=d$SEM,obs_n=d$n,pred=d[[paste0("pred_",scale)]],
       residual=d[[paste0("residual_",scale)]],abs_error=abs(d[[paste0("residual_",scale)]]))
@@ -1195,7 +1277,8 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     metric<-switch(prefix,kss="KSS",vas="VAS",pvtlap="PVT",index="Index")
     z<-attr(res,"bundle")$results$comparisons[[metric]];req(!is.null(z))
     counts<-table(z$exclusions$exclusion)
-    paste("Comparison uses",nrow(z$cells),"group/occasion means with equal weights.",
+    paste(if(identical(stat_unit(),"combined"))paste("Group-level statistics use",nrow(fr_combined_cells(z)),"time-point means over the selected groups combined (each participant weighted equally).")
+      else paste("Group-level statistics use",nrow(z$cells),"group/time-point means, each weighted equally."),
       if(length(counts))paste("Excluded:",paste(names(counts),counts,collapse="; ")) else "No observations excluded.",
       if(metric=="VAS")"Rescaling from the raw scale is exploratory, not a validated conversion." else "")
   })
@@ -1242,6 +1325,12 @@ make_comparison_outputs <- function(input, output, session, prefix, label,
     valueBox(if (is.na(val)) "--" else sprintf("%.2f", val),
              paste0("MAE (", label, ")", grp_suffix()),
              icon = icon("ruler-combined"), color = col)
+  })
+  output[[paste0(prefix, "_vb_bias")]] <- renderValueBox({
+    val <- fit_stat(function(p, o) mean(p - o))
+    valueBox(if (is.na(val)) "--" else sprintf("%+.2f", val),
+             paste0("Bias, model - observed (", label, ")", grp_suffix()),
+             icon = icon("arrows-alt-v"), color = "blue")
   })
   output[[paste0(prefix, "_vb_r")]] <- renderValueBox({
     val <- fit_stat(function(p, o) if (length(p)<2 || sd(p) < 1e-9 || sd(o) < 1e-9) NA_real_ else cor(p, o))
@@ -1580,8 +1669,9 @@ make_wide_outcome_importer <- function(input,output,session,rec,rv,prefix,label,
   })
   output[[id("ui_id")]]<-renderUI({req(!is.null(state$data));selectInput(id("id_col"),"Subject ID column:",
     choices=c("(row number)"="__rownum__",names(state$data)),selected=names(state$data)[1])})
-  output[[id("ui_group")]]<-renderUI({req(!is.null(state$data));selectInput(id("group_col"),"Group variable (optional):",
-    choices=c("None"="__none__",names(state$data)),selected="__none__")})
+  output[[id("ui_group")]]<-renderUI({req(!is.null(state$data));pickerInput(id("group_col"),"Group variable(s) (optional; several = subgroup combinations):",
+    choices=names(state$data),selected=NULL,multiple=TRUE,
+    options=list(`none-selected-text`="None",`live-search`=TRUE,`selected-text-format`="values"))})
   cols<-reactive({
     d<-state$data;if(is.null(d))return(character())
     selected<-input[[id("cols_selected")]]
@@ -1713,8 +1803,10 @@ make_wide_outcome_importer <- function(input,output,session,rec,rv,prefix,label,
     d<-state$data;if(is.null(d))return(NULL)
     cc<-cols();if(!length(cc))return(list(observations=NULL,settings=list(columns=character()),source=list(filename=state$file$name,raw_table=d),disabled=TRUE))
     m<-mapping()
-    subj<-input[[id("id_col")]];grp<-input[[id("group_col")]];req(!is.null(subj),!is.null(grp))
-    settings<-list(columns=cc,id=if(subj=="__rownum__")"__row__"else subj,group=grp,times=m$elapsed,
+    subj<-input[[id("id_col")]];req(!is.null(subj))
+    # No selection (NULL) or the legacy "__none__" value both mean "no grouping".
+    g<-fr_combine_groups(d,input[[id("group_col")]]%||%character(),cc);d<-g$data
+    settings<-list(columns=cc,id=if(subj=="__rownum__")"__row__"else subj,group=g$group,group_vars=g$vars,times=m$elapsed,
       decimal=input[[id("decimal")]],vas_min=input$vas_min,vas_max=input$vas_max,direction=input$vas_direction,
       target=if(is.null(input$vas_target))"kss"else input$vas_target,
       pvt_units_confirmed=TRUE,lapse_rule=if(is.null(input$pvt_lapse_rule))">=500 ms"else input$pvt_lapse_rule,
@@ -1742,6 +1834,140 @@ make_wide_outcome_importer <- function(input,output,session,rec,rv,prefix,label,
 # meaning doesn't have to be looked up elsewhere. Server side is wired by
 # make_comparison_outputs()'s _vb_rmse/_vb_mae/_vb_r/_vb_ccc/_vb_ccc_ind
 # outputs.
+# ---- Information pop-ups: explanation, formula and references -------------
+# Each (i) button opens a modal with the entry below. Formulas are TeX,
+# typeset by MathJax (loaded once in the dashboard body). Notation used
+# throughout: i = 1..n comparison units; p_i = model prediction; o_i = observed
+# value (a mean or an individual rating, depending on the statistic).
+FR_REF <- list(
+  lin1989 = "Lin LI. A concordance correlation coefficient to evaluate reproducibility. Biometrics. 1989;45(1):255-268. doi:10.2307/2532051",
+  lin2000 = "Lin LI. A note on the concordance correlation coefficient. Biometrics. 2000;56(1):324-325. doi:10.1111/j.0006-341X.2000.00324.x",
+  willmott2005 = "Willmott CJ, Matsuura K. Advantages of the mean absolute error (MAE) over the root mean square error (RMSE) in assessing average model performance. Climate Research. 2005;30:79-82. doi:10.3354/cr030079",
+  chai2014 = "Chai T, Draxler RR. Root mean square error (RMSE) or mean absolute error (MAE)? Arguments against avoiding RMSE in the literature. Geoscientific Model Development. 2014;7:1247-1250. doi:10.5194/gmd-7-1247-2014",
+  bland1986 = "Bland JM, Altman DG. Statistical methods for assessing agreement between two methods of clinical measurement. Lancet. 1986;1(8476):307-310. doi:10.1016/S0140-6736(86)90837-8",
+  pearson1895 = "Pearson K. Note on regression and inheritance in the case of two parents. Proceedings of the Royal Society of London. 1895;58:240-242. doi:10.1098/rspl.1895.0041",
+  king2007 = "King TS, Chinchilli VM, Carrasco JL. A repeated measures concordance correlation coefficient. Statistics in Medicine. 2007;26(16):3095-3113. doi:10.1002/sim.2778",
+  barnhart2001 = "Barnhart HX, Williamson JM. Modeling concordance correlation via GEE to evaluate reproducibility. Biometrics. 2001;57(3):931-940. doi:10.1111/j.0006-341x.2001.00931.x",
+  tsai2017 = "Tsai MY. Concordance correlation coefficients estimated by generalized estimating equations and variance components for longitudinal repeated measurements. Statistics in Medicine. 2017;36(8):1319-1333. doi:10.1002/sim.7207",
+  byrd1995 = "Byrd RH, Lu P, Nocedal J, Zhu C. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientific Computing. 1995;16(5):1190-1208. doi:10.1137/0916069",
+  soetaert2010 = "Soetaert K, Petzoldt T, Setzer RW. Solving differential equations in R: package deSolve. Journal of Statistical Software. 2010;33(9):1-25. doi:10.18637/jss.v033.i09",
+  mccauley2024 = "McCauley ME, McCauley P, Kalachev LV, Banks S, Dinges DF, Van Dongen HPA. The dynamics of neurobehavioral impairment and recovery sleep: improved biomathematical modeling for fatigue risk management in operational settings. Frontiers in Environmental Health. 2024;3:1362755. doi:10.3389/fenvh.2024.1362755")
+
+FR_INFO <- list(
+  stat_unit = list(title = "Why the statistics change when a group variable is chosen",
+    plain = "Choosing a group variable changes which observed means are compared with the model. It does not fit or average any model parameters per group: the model is simulated once and gives one prediction per time point, the same for every group.",
+    body = tagList(
+      tags$p("Without a group variable, each time point \\(t\\) contributes one observed mean over all participants, \\(\\bar o_t\\). With a group variable and ", tags$b("one mean per group and time point"), ", each group \\(g\\) contributes its own mean \\(\\bar o_{gt}\\), and RMSE, MAE, bias, Pearson \\(r\\) and CCC (group) are computed over all \\(G \\times T\\) cells, each with equal weight."),
+      tags$p("Three things then differ from the ungrouped analysis:"),
+      tags$ol(
+        tags$li("Differences between groups at the same time point count as error, because the model predicts the same \\(p_t\\) for every group. With equal group sizes, $$\\frac{1}{G}\\sum_{g=1}^{G}(p_t-\\bar o_{gt})^2=(p_t-\\bar o_t)^2+\\frac{1}{G}\\sum_{g=1}^{G}(\\bar o_{gt}-\\bar o_t)^2,$$ so RMSE can only grow."),
+        tags$li("Pearson \\(r\\) and CCC are computed on \\(G \\times T\\) points instead of \\(T\\), so they change, usually downwards, because the spread between groups at one time point is not reproduced."),
+        tags$li("Each cell has equal weight, so a small group counts as much as a large one. The combined mean weights participants equally: \\(\\bar o_t=\\sum_g n_{gt}\\,\\bar o_{gt}/\\sum_g n_{gt}\\).")),
+      tags$p(tags$b("One mean per time point over the selected groups combined"), " uses \\(\\bar o_t\\) over the participants of the selected groups. With all groups selected, it reproduces the ungrouped analysis of the same participants."),
+      tags$p("CCC (individual) and CCC (per-subject mean) use individual ratings and do not depend on this choice. They can still differ from an ungrouped run if participants were dropped because their group value is blank: rows without a value for every chosen group variable are excluded (see the import summary).")),
+    refs = c("lin1989")),
+  rmse = list(title = "RMSE: root mean square error",
+    plain = "Typical size of the prediction error, in the outcome's own units, with large misses weighted more than small ones.",
+    body = tagList(
+      tags$p("$$\\mathrm{RMSE}=\\sqrt{\\frac{1}{n}\\sum_{i=1}^{n}(p_i-o_i)^2}$$"),
+      tags$p("Here \\(o_i\\) are the observed means of the comparison units (group \\(\\times\\) time point cells, or time points when groups are combined), each weighted equally, and \\(p_i\\) the model prediction at the same time. RMSE combines a constant offset and the scatter around it: \\(\\mathrm{RMSE}^2=\\bar d^{\\,2}+s_d^2\\), with \\(\\bar d\\) the bias and \\(s_d^2=\\frac1n\\sum(d_i-\\bar d)^2\\) for \\(d_i=p_i-o_i\\)."),
+      tags$p("RMSE is the natural error measure when errors are roughly normally distributed; MAE is less influenced by a few large misses. Reporting both is recommended."),
+      tags$p("The 2024 model paper reports RMSE on group-average data ", tags$i("expressed relative to the grand mean"), " (its Table 4 footnote), so its values are not directly comparable with the RMSE shown here, which includes any overall offset.")),
+    refs = c("chai2014", "willmott2005", "mccauley2024")),
+  mae = list(title = "MAE: mean absolute error",
+    plain = "Average size of the prediction error, in the outcome's own units; every miss counts in proportion to its size.",
+    body = tagList(
+      tags$p("$$\\mathrm{MAE}=\\frac{1}{n}\\sum_{i=1}^{n}\\lvert p_i-o_i\\rvert$$"),
+      tags$p("Same comparison units as RMSE. Always \\(\\mathrm{MAE}\\le\\mathrm{RMSE}\\); a large gap between them means a few large misses.")),
+    refs = c("willmott2005", "chai2014")),
+  bias = list(title = "Bias: mean prediction error",
+    plain = "Average signed difference between model and observations. Positive: the model predicts higher values than observed; negative: lower.",
+    body = tagList(
+      tags$p("$$\\bar d=\\frac{1}{n}\\sum_{i=1}^{n}(p_i-o_i)$$"),
+      tags$p("Same comparison units as RMSE. Bias is the systematic part of the error (the mean difference of a Bland-Altman analysis). A bias close to RMSE means the error is mainly a constant offset, which a level correction (for example the outcome floor \\(p_f\\)) would remove; a bias near zero with a large RMSE means the error is in the time course.")),
+    refs = c("bland1986")),
+  pearson = list(title = "Pearson correlation r",
+    plain = "Whether predicted and observed values rise and fall together. It ignores offsets and scale: a model that is 2 points too high everywhere can still have r = 1.",
+    body = tagList(
+      tags$p("$$r=\\frac{\\sum_{i=1}^{n}(p_i-\\bar p)(o_i-\\bar o)}{\\sqrt{\\sum_{i=1}^{n}(p_i-\\bar p)^2\\,\\sum_{i=1}^{n}(o_i-\\bar o)^2}}$$"),
+      tags$p("Same comparison units as RMSE. Correlation measures association, not agreement; use CCC, bias and RMSE for agreement.")),
+    refs = c("pearson1895", "bland1986")),
+  ccc_group = list(title = "CCC (group): Lin's concordance correlation coefficient on mean curves",
+    plain = "Agreement between the predicted and the observed mean curve: high only if they move together AND lie close to each other.",
+    body = tagList(
+      tags$p("$$\\rho_c=\\frac{2\\,s_{po}}{s_p^2+s_o^2+(\\bar p-\\bar o)^2}$$"),
+      tags$p("with \\(s_{po}=\\frac1n\\sum(p_i-\\bar p)(o_i-\\bar o)\\), \\(s_p^2=\\frac1n\\sum(p_i-\\bar p)^2\\), \\(s_o^2=\\frac1n\\sum(o_i-\\bar o)^2\\) (divisor \\(n\\), as in Lin's definition). Units \\(i\\) are the observed means (group \\(\\times\\) time point cells, or time points when groups are combined)."),
+      tags$p("Equivalently \\(\\rho_c=r\\cdot C_b\\), where the accuracy factor \\(C_b=2/(v+1/v+u^2)\\), \\(v=s_p/s_o\\) and \\(u=(\\bar p-\\bar o)/\\sqrt{s_p s_o}\\), penalises differences in scale (\\(v\\)) and location (\\(u\\)). \\(\\rho_c=1\\): perfect agreement; \\(0\\): none; negative: disagreement.")),
+    refs = c("lin1989", "lin2000")),
+  ccc_ind = list(title = "CCC (individual): concordance with individual ratings",
+    plain = "Same CCC formula, but every individual rating is compared with the model prediction for its time point, so differences between people count against agreement.",
+    body = tagList(
+      tags$p("$$\\rho_c=\\frac{2\\,s_{py}}{s_p^2+s_y^2+(\\bar p-\\bar y)^2}$$"),
+      tags$p("computed over all kept pairs \\((p_t, y_{jt})\\): rating \\(y_{jt}\\) of participant \\(j\\) at time point \\(t\\), paired with prediction \\(p_t\\). Moments use divisor \\(n\\) (number of pairs)."),
+      tags$p("Because the model gives every participant the same prediction at a time point, differences between participants enlarge \\(s_y^2\\) but not \\(s_{py}\\). This CCC is therefore below 1 even for a model that reproduces the mean curve perfectly; the gap from CCC (group) shows how much variability lies between individuals."),
+      tags$p(tags$b("Limitation: "), "repeated ratings of the same person are treated as independent pairs. Repeated-measures CCC estimators (variance components or GEE) model that dependence explicitly; they are not implemented here.")),
+    refs = c("lin1989", "king2007", "tsai2017")),
+  ccc_subj = list(title = "CCC (per-subject mean)",
+    plain = "Lin's CCC computed within each participant over their own time points, then averaged across participants.",
+    body = tagList(
+      tags$p("$$\\overline{\\rho_c}=\\frac{1}{J}\\sum_{j=1}^{J}\\rho_{c,j}, \\qquad \\rho_{c,j}=\\frac{2\\,s_{py,j}}{s_{p,j}^2+s_{y,j}^2+(\\bar p_j-\\bar y_j)^2}$$"),
+      tags$p("Each \\(\\rho_{c,j}\\) uses participant \\(j\\)'s kept time points only. Participants with fewer than 2 time points or no variation in their ratings have no defined \\(\\rho_{c,j}\\) and are left out (shown as n used / n total)."),
+      tags$p("This asks whether each person's own curve follows the model, including their level. ", tags$b("Limitation: "), "it is an unweighted average of independent estimates, not an established estimator: participants with few time points weigh as much as those with many, and no standard error is given. Repeated-measures CCC estimators are the rigorous alternative.")),
+    refs = c("lin1989", "king2007")),
+  cross_ccc = list(title = "Cross-modality agreement: longitudinal CCC between two outcomes",
+    plain = "Agreement between two observed outcomes (e.g. KSS and PVT) on the same participants and time points, after both are rescaled to 0-1. The model is not involved.",
+    body = tagList(
+      tags$p("Rescaling: KSS \\(\\to(\\mathrm{KSS}-1)/8\\); PVT \\(\\to\\min(\\mathrm{lapses}/\\text{ceiling},1)\\); VAS according to its rescaling target."),
+      tags$p("$$\\rho_c=\\frac{\\sum_{t}2\\,s_{12,t}}{\\sum_{t}\\left[s_{1,t}^2+s_{2,t}^2+(\\bar y_{1t}-\\bar y_{2t})^2\\right]}$$"),
+      tags$p("Moments are computed within each time point \\(t\\) over participants with both outcomes (divisor = number of such participants), then summed over time points before the ratio is taken: the GEE estimator with identity time weights. Without covariates the GEE estimating equations reduce to these sample moments. Time points with fewer than 2 participants are skipped. Point estimate only.")),
+    refs = c("tsai2017", "barnhart2001", "lin1989")),
+  calib = list(title = "Suggest calibration: what is optimised",
+    plain = "Searches the checked parameters, within the same ranges as their sliders, for the values that maximise CCC (group) between model and observed means.",
+    body = tagList(
+      tags$p("Objective: maximise \\(\\rho_c(\\theta)\\) of the group \\(\\times\\) time point cells (Lin's CCC; see the CCC (group) information), i.e. minimise \\(-\\rho_c(\\theta)\\), subject to \\(\\theta_k^{\\mathrm{lo}}\\le\\theta_k\\le\\theta_k^{\\mathrm{hi}}\\)."),
+      tags$p("Optimiser: L-BFGS-B (R ", tags$code("optim"), "), a quasi-Newton method for box constraints, started from the current values. It finds a local optimum; parameters ending at a bound are flagged. The search always scores group \\(\\times\\) time point cells, even when the statistics are shown for groups combined."),
+      tags$p("Suggested values are an exploratory sensitivity analysis on your data, not a recalibration of the published model.")),
+    refs = c("byrd1995", "lin1989")),
+  sim_spacing = list(title = "Output spacing",
+    plain = "How often the model's results are stored for plots, tables, exports and exposure calculations. It does not change how accurately the model is solved.",
+    body = tagList(
+      tags$p("The model equations are solved by an adaptive solver (deSolve ", tags$code("lsoda"), ", relative tolerance \\(10^{-10}\\)), restarted exactly at every sleep and wake transition. The output spacing only sets the grid at which the solution is stored:"),
+      tags$ul(
+        tags$li(tags$b("Plots, tables and the predictions CSV: "), "one row per spacing step (and at every whole hour)."),
+        tags$li(tags$b("Comparisons with your data: "), "every measurement time is added to the grid exactly, so fit statistics do not depend on the spacing."),
+        tags$li(tags$b("Exposure / threshold summaries: "), "integrated piecewise-linearly between stored points, so a finer spacing gives slightly more precise durations above threshold.")),
+      tags$p("1 minute is the most precise and produces the largest files; 5 minutes is ample for plots and is faster for long studies; 15 minutes is for quick exploration.")),
+    refs = c("soetaert2010")),
+  sim_scale = list(title = "Display / comparison: raw or bounded predictions",
+    plain = "Whether model predictions outside the outcome's possible range are shown and compared as they are (raw) or cut off at the scale limits (bounded).",
+    body = tagList(
+      tags$p("The model is continuous and can predict values a questionnaire cannot produce, e.g. KSS below 1 or above 9, or negative PVT lapses."),
+      tags$ul(
+        tags$li(tags$b("Raw: "), "predictions as computed."),
+        tags$li(tags$b("Bounded: "), "\\(\\mathrm{KSS}_b=\\min(\\max(p,1),9)\\), \\(\\mathrm{PVT}_b=\\max(p,0)\\); the composite index is limited to \\([0,1]\\).")),
+      tags$p("The choice applies to the plots, the value boxes and all fit statistics. Use ", tags$b("raw"), " to judge or calibrate the fit: bounding hides how far predictions overshoot and creates flat segments, which changes RMSE, \\(r\\) and CCC. Use ", tags$b("bounded"), " to present predictions on the questionnaire's scale. The 2024 paper likewise capped one KSS prediction at 9 for plotting only."),
+      tags$p("Example: with the KSS floor \\(p_f\\) lowered to 0, well-rested predictions below 1 are cut to 1 in bounded mode, which flattens the curve and alters the statistics.")),
+    refs = c("mccauley2024")))
+
+fr_info_button <- function(key, label = NULL) {
+  if (is.null(FR_INFO[[key]])) stop("Unknown information entry: ", key, call. = FALSE)
+  tags$a(href = "#", class = "fr-info", role = "button", title = "Explanation, formula and references",
+    `aria-label` = paste("About:", FR_INFO[[key]]$title),
+    onclick = sprintf("Shiny.setInputValue('fr_info_open','%s',{priority:'event'});return false;", key),
+    icon("info-circle"), if (!is.null(label)) tags$span(label))
+}
+
+fr_info_modal <- function(key) {
+  x <- FR_INFO[[key]]
+  if (is.null(x)) return(NULL)
+  modalDialog(title = x$title, easyClose = TRUE, size = "l", footer = modalButton("Close"),
+    tags$p(tags$b("In short: "), x$plain),
+    tags$div(class = "fr-info-body", x$body),
+    tags$h5("References"),
+    tags$ol(class = "fr-info-refs", lapply(unname(unlist(FR_REF[x$refs])), tags$li)),
+    tags$script(HTML("setTimeout(function(){if(window.MathJax&&MathJax.Hub)MathJax.Hub.Queue(['Typeset',MathJax.Hub]);},30);")))
+}
+
 # A collapsed <details>/<summary> disclosure per stat -- no server-side
 # wiring needed, hidden until clicked. `question` is the short framing line
 # shown always; `body` (a tagList of paragraphs) only renders when expanded.
@@ -1752,6 +1978,8 @@ fr_stat_explainer <- function(question, ...) {
   )
 }
 
+# The 1.3.6 interface uses biomas_fit_stat_boxes() and biomas_calib_box() below.
+# The supplied versions are kept unchanged for the preservation test.
 fr_fit_stat_boxes <- function(prefix) {
   fluidRow(
     column(2, valueBoxOutput(paste0(prefix,"_vb_rmse"), width = 12),
@@ -1809,9 +2037,51 @@ fr_calib_box <- function(prefix) {
   )
 }
 
+
+biomas_fit_stat_boxes <- function(prefix) {
+  cell <- function(width, box_id, key)
+    column(width, valueBoxOutput(paste0(prefix, box_id), width = 12),
+      tags$div(class = "fr-stat-note", fr_info_button(key), " ", FR_INFO[[key]]$plain))
+  tagList(
+    fluidRow(
+      cell(3, "_vb_rmse", "rmse"),
+      cell(3, "_vb_mae", "mae"),
+      cell(3, "_vb_bias", "bias"),
+      cell(3, "_vb_r", "pearson")),
+    fluidRow(
+      cell(4, "_vb_ccc", "ccc_group"),
+      cell(4, "_vb_ccc_ind", "ccc_ind"),
+      cell(4, "_vb_ccc_subj", "ccc_subj")))
+}
+
+# UI block for the "Suggest calibration" panel on the KSS/VAS/PVT comparison
+# sub-tabs. Hidden unless "Explore custom parameters" is on, since Apply
+# writes into the custom-parameter sliders, which don't exist otherwise.
+biomas_calib_box <- function(prefix) {
+  tagList(
+    conditionalPanel("input.custom_params",
+      fluidRow(box(collapsible=TRUE,title = "Suggest calibration", width = 12, status = "info", solidHeader = TRUE,
+        helpText("Searches only the checked parameters, within the same bounds as their sliders, to maximize CCC (Lin's concordance correlation coefficient) against the loaded, currently selected observations. ",
+          fr_info_button("calib", "How the search works")),
+        uiOutput(paste0(prefix, "_calib_params_ui")),
+        textOutput(paste0(prefix, "_calib_warn")),
+        actionButton(paste0(prefix, "_calib_run"), "Suggest calibration", class = "btn-info"),
+        br(), br(),
+        textOutput(paste0(prefix, "_calib_error")),
+        tableOutput(paste0(prefix, "_calib_table")),
+        textOutput(paste0(prefix, "_calib_ccc")),
+        actionButton(paste0(prefix, "_calib_apply"), "Apply suggested values", class = "btn-success")
+      ))
+    ),
+    conditionalPanel("!input.custom_params",
+      fluidRow(box(collapsible=TRUE,width = 12, status = "warning",
+        helpText('Enable "Explore custom parameters" on the Parameters tab to get calibration suggestions.'))))
+  )
+}
+
 ui <- dashboardPage(
   skin = "blue",
-  dashboardHeader(title = "BioMas 1.3.5"),
+  dashboardHeader(title = "BioMas 1.3.6"),
   dashboardSidebar(
     sidebarMenu(id = "tabs",
       menuItem("Schedule",   tabName = "schedule", icon = icon("bed")),
@@ -1836,7 +2106,15 @@ ui <- dashboardPage(
         .box-header .box-title { font-weight: 600; }
         pre { font-size: 11px; }
         .plotly.html-widget { resize: vertical; overflow: hidden; min-height: 150px; }
+        .fr-stat-note { font-size: 85%; color: #555; margin: -10px 0 12px 2px; line-height: 1.35; }
+        a.fr-info { color: #337ab7; cursor: pointer; text-decoration: none; }
+        a.fr-info:hover, a.fr-info:focus { color: #23527c; }
+        a.fr-info .fa { font-size: 115%; }
+        .fr-info-body { line-height: 1.5; }
+        .fr-info-refs { font-size: 90%; color: #444; }
       ")),
+      # MathJax for the formulas in the (i) information pop-ups.
+      withMathJax(),
       tags$script(HTML("
         (function(){
           function attach(el){
@@ -2145,9 +2423,12 @@ ui <- dashboardPage(
               "Its stable repeating state sets p, u, h and κ at study start. This is a pre-study sleep-history assumption, not a measured individual state; ",
               "bedtime-interval input can set it from pre-study nights.")),
           box(collapsible=TRUE,title="Simulation settings",width=3,status="warning",solidHeader=TRUE,
-            selectInput("dt_choice","Output spacing:",c("1 minute (default)"="1","5 minutes"="5","15 minutes"="15"),selected="1"),
-            radioButtons("prediction_scale","Display / comparison:",c("Raw predictions"="raw","Bounded to outcome scale"="bounded"),selected="raw"),
-            helpText("Adaptive integration uses exact sleep/wake boundaries. Output spacing affects plots and exposure precision.")),
+            selectInput("dt_choice",tagList("Output spacing ",fr_info_button("sim_spacing")),
+              c("1 minute (default)"="1","5 minutes"="5","15 minutes"="15"),selected="1"),
+            helpText("How often results are stored for plots, tables and exports. The model is solved with the same accuracy for every choice, and your measurement times are always included exactly."),
+            radioButtons("prediction_scale",tagList("Display / comparison ",fr_info_button("sim_scale")),
+              c("Raw predictions"="raw","Bounded to outcome scale"="bounded"),selected="raw"),
+            helpText("Raw: predictions as computed, even outside the scale (e.g. KSS < 1). Bounded: cut to the scale limits (KSS 1-9, PVT \u2265 0). Applies to plots and all fit statistics; use raw to judge the fit.")),
           box(collapsible=TRUE,title="Calibration status",width=3,status="warning",solidHeader=TRUE,
             checkboxInput("custom_params","Explore custom parameters",FALSE),
             helpText("Published values are used unless this is enabled. Edited values and phase shifts are unvalidated sensitivity analyses. No automatic chronotype-to-phase conversion is claimed."),
@@ -2213,7 +2494,7 @@ ui <- dashboardPage(
             box(collapsible=TRUE,title = "Subjective sleepiness (KSS) & PVT lapses / 10 min — with empirical overlays",
                 width = 12, status = "primary", solidHeader = TRUE,
               plotlyOutput("plt_kss_pvt", height = "340px"),
-              helpText("Circles = observed KSS, triangles = VAS/other-scale rescaled to a KSS-equivalent, squares = observed PVT lapses (when loaded).")
+              helpText("Circles = observed KSS, triangles = VAS/other-scale rescaled to a KSS-equivalent, squares = observed PVT lapses (when loaded). When several groups are shown, each group within an outcome has its own shade, marker variant (filled, open, crossed, inverted) and line dash; the legend names each group.")
             )
           ),
           fluidRow(
@@ -2300,8 +2581,8 @@ ui <- dashboardPage(
                   box(collapsible=TRUE,width = 12, status = "primary", solidHeader = FALSE,
                       uiOutput("kss_ui_groups"),uiOutput("kss_ui_subjects"),verbatimTextOutput("kss_exclusions"))
                 ),
-                fr_fit_stat_boxes("kss"),
-                fr_calib_box("kss"),
+                biomas_fit_stat_boxes("kss"),
+                biomas_calib_box("kss"),
                 fluidRow(
                   box(collapsible=TRUE,title = "Model vs Observed KSS -- time series", width = 8,
                       status = "primary", solidHeader = TRUE,
@@ -2334,8 +2615,8 @@ ui <- dashboardPage(
                   box(collapsible=TRUE,width = 12, status = "primary", solidHeader = FALSE,
                       uiOutput("vas_ui_groups"),uiOutput("vas_ui_subjects"),verbatimTextOutput("vas_exclusions"))
                 ),
-                fr_fit_stat_boxes("vas"),
-                fr_calib_box("vas"),
+                biomas_fit_stat_boxes("vas"),
+                biomas_calib_box("vas"),
                 fluidRow(
                   box(collapsible=TRUE,title = "Model vs VAS / other-scale overlay -- time series", width = 8,
                       status = "primary", solidHeader = TRUE,
@@ -2369,8 +2650,8 @@ ui <- dashboardPage(
                   box(collapsible=TRUE,width = 12, status = "primary", solidHeader = FALSE,
                       uiOutput("pvtlap_ui_groups"),uiOutput("pvtlap_ui_subjects"),verbatimTextOutput("pvtlap_exclusions"))
                 ),
-                fr_fit_stat_boxes("pvtlap"),
-                fr_calib_box("pvtlap"),
+                biomas_fit_stat_boxes("pvtlap"),
+                biomas_calib_box("pvtlap"),
                 fluidRow(
                   box(collapsible=TRUE,title = "Model vs Observed PVT lapses -- time series", width = 8,
                       status = "primary", solidHeader = TRUE,
@@ -2403,7 +2684,7 @@ ui <- dashboardPage(
                   box(collapsible=TRUE,width = 12, status = "primary", solidHeader = FALSE,
                       uiOutput("index_ui_groups"),uiOutput("index_ui_subjects"),verbatimTextOutput("index_exclusions"))
                 ),
-                fr_fit_stat_boxes("index"),
+                biomas_fit_stat_boxes("index"),
                 fluidRow(
                   box(collapsible=TRUE,title = "Model vs Observed composite index -- time series", width = 8,
                       status = "primary", solidHeader = TRUE,
@@ -2502,6 +2783,7 @@ biomas_kss_axis <- function() list(
   automargin=TRUE,fixedrange=TRUE)
 
 server <- function(input,output,session) {
+  observeEvent(input$fr_info_open,{m<-fr_info_modal(input$fr_info_open);if(!is.null(m))showModal(m)})
   rv<-reactiveValues(schedule_manual=fr_empty_intervals(),bundle=NULL,hash=NULL,error=NULL)
   origin_state<-reactive({
     tryCatch({
@@ -2783,10 +3065,7 @@ server <- function(input,output,session) {
     fluidRow(box(collapsible=TRUE,title = "Cross-modality agreement", width = 12, status = "info", solidHeader = TRUE,
       helpText("Do the loaded outcome types agree with each other, on subjects/occasions where both were measured? This ignores the model entirely -- it's outcome vs. outcome, not outcome vs. prediction."),
       do.call(fluidRow, boxes),
-      fr_stat_explainer("How is this different from the CCC boxes on the tabs below?",
-        "The CCC boxes on the KSS/VAS/PVT/Index tabs compare the model's prediction to one observed outcome. This one compares two ", tags$i("observed"), " outcome types to each other -- e.g. does subjectively reported KSS sleepiness agree with objectively measured PVT lapses -- after rescaling both to the same 0-1 impairment scale (KSS: (KSS-1)/8; PVT: lapses/ceiling, clipped 0-1; VAS: per its own rescale target set above).",
-        tags$br(), "Follows the GEE approach of Tsai et al. (2017, Statistics in Medicine, doi:10.1002/sim.7207) with the identity (D1) time-weighting: variance, covariance and mean-difference terms are computed within each occasion first, then summed across occasions before the ratio is taken -- so a systematic difference in typical level between occasions doesn't leak into the agreement estimate the way it would from naively pooling every (subject, occasion) pair together.",
-        tags$br(), tags$b("Caveat: "), "point estimate only, no confidence interval (consistent with the other CCC boxes here). Occasions with fewer than 2 subjects providing both outcomes are silently dropped from the estimate.")
+      tags$div(class = "fr-stat-note", fr_info_button("cross_ccc"), " ", FR_INFO$cross_ccc$plain)
     ))
   })
   outputOptions(output, "cross_modality_section", suspendWhenHidden = FALSE)
@@ -2929,7 +3208,7 @@ server <- function(input,output,session) {
       key<-tolower(m)
       p<-add_outcome_overlay(p,saved_observations(m),if(m=="PVT")"PVT"else"KSS",yaxis=if(m=="PVT")"y2"else"y",
         show_indiv=isTRUE(input[[paste0(key,"_show_indiv")]]),show_mean=isTRUE(input[[paste0(key,"_show_mean")]]),
-        label_prefix=if(m=="VAS")"VAS (KSS-rescaled, unvalidated)"else paste(m,"observed"),
+        label_prefix=if(m=="VAS")"VAS (KSS-rescaled)"else paste(m,"observed"),
         marker_symbol=switch(m,KSS="circle",VAS="triangle-up",PVT="square"),
         color_override=switch(m,KSS="#e74c3c",VAS="#e67e22",PVT="#8e44ad"))
     }
@@ -2941,17 +3220,17 @@ server <- function(input,output,session) {
   })
   output$plt_risk<-renderPlotly({
     res<-sim_results();overlay<-isTRUE(input$risk_overlay_sleep);mapped<-overlay&&identical(input$risk_overlay_scale,"risk")
-    p<-plot_ly(res,x=~time_h,y=~Risk,name="Composite impairment index (unvalidated)",type="scatter",mode="lines",line=list(color="#8e44ad",width=2))
+    p<-plot_ly(res,x=~time_h,y=~Risk,name="Composite impairment index",type="scatter",mode="lines",line=list(color="#8e44ad",width=2))
     # Anchor the right axis even when observed overlays are disabled.
     p<-add_trace(p,x=c(0,max(res$time_h)),y=c(1,9),yaxis="y2",inherit=FALSE,
       type="scatter",mode="markers",marker=list(opacity=0),showlegend=FALSE,hoverinfo="skip")
     threshold<-attr(res,"bundle")$inputs$exposure$threshold
-    p<-add_lines(p,x=c(0,max(res$time_h)),y=rep(threshold,2),inherit=FALSE,name="Illustrative threshold (unvalidated)",line=list(color="#888888",dash="dot",width=1))
+    p<-add_lines(p,x=c(0,max(res$time_h)),y=rep(threshold,2),inherit=FALSE,name="Illustrative threshold",line=list(color="#888888",dash="dot",width=1))
     if(overlay)for(m in c("KSS","VAS")){
       d<-saved_observations(m);if(is.null(d))next
       d$plotval<-if(mapped)(d$KSS-1)/8 else d$KSS;key<-tolower(m)
       p<-add_outcome_overlay(p,d,"plotval",yaxis=if(mapped)"y"else"y2",show_indiv=isTRUE(input[[paste0(key,"_show_indiv")]]),
-        show_mean=isTRUE(input[[paste0(key,"_show_mean")]]),label_prefix=if(m=="VAS")"VAS (KSS-rescaled, unvalidated)"else"KSS observed",
+        show_mean=isTRUE(input[[paste0(key,"_show_mean")]]),label_prefix=if(m=="VAS")"VAS (KSS-rescaled)"else"KSS observed",
         marker_symbol=if(m=="VAS")"triangle-up"else"circle",color_override=if(m=="VAS")"#e67e22"else"#e74c3c")
     }
     if(isTRUE(input$risk_overlay_pvt)){
@@ -2960,7 +3239,7 @@ server <- function(input,output,session) {
       if(!is.null(d)&&!is.null(pvt_ceiling)){
         d$plotval<-pmin(pmax(d$PVT,0)/pvt_ceiling,1)
         p<-add_outcome_overlay(p,d,"plotval",yaxis="y",show_indiv=isTRUE(input$pvt_show_indiv),
-          show_mean=isTRUE(input$pvt_show_mean),label_prefix="PVT observed (mapped, unvalidated)",marker_symbol="square",
+          show_mean=isTRUE(input$pvt_show_mean),label_prefix="PVT observed (mapped)",marker_symbol="square",
           color_override="#8e44ad")
       }
     }
@@ -2980,7 +3259,7 @@ server <- function(input,output,session) {
     datatable(round(d,3),options=list(pageLength=20,scrollX=TRUE,dom="tp"),rownames=FALSE,class="compact stripe")})
   output$dl_csv<-downloadHandler(filename=function()paste0("biomas_predictions_",Sys.Date(),".csv"),content=function(file){write.csv(valid_bundle()$results$predictions,file,row.names=FALSE)})
   make_comparison_outputs(input,output,session,"kss","KSS",kss_long_data,sim_results,"KSS","KSS",c(1,9))
-  make_comparison_outputs(input,output,session,"vas","VAS / other-scale overlay (unvalidated)",vas_kss_equiv,sim_results,"KSS","KSS",c(1,9))
+  make_comparison_outputs(input,output,session,"vas","VAS / other-scale overlay",vas_kss_equiv,sim_results,"KSS","KSS",c(1,9))
   make_comparison_outputs(input,output,session,"pvtlap","PVT lapses",pvt_emp,sim_results,"PVT","PVT",c(0,30))
   # VAS is scored against the KSS prediction columns (fr_compare has no "VAS"
   # case and falls through to its KSS default), so its calibration search
@@ -2990,7 +3269,7 @@ server <- function(input,output,session) {
   make_calibration_suggester(input,output,session,"pvtlap","PVT","PVT",FR_CALIB_PARAM_CHOICES,sim_inputs_live)
   output$index_loaded<-renderText({d<-composite_emp();if(!is.null(d)&&nrow(d)>0)"true"else"false"})
   outputOptions(output,"index_loaded",suspendWhenHidden=FALSE)
-  make_comparison_outputs(input,output,session,"index","Composite index (unvalidated)",composite_emp,sim_results,"Risk_compare","Risk_compare",c(0,1))
+  make_comparison_outputs(input,output,session,"index","Composite index",composite_emp,sim_results,"Risk_compare","Risk_compare",c(0,1))
   output$dl_rscript<-downloadHandler(filename=function()paste0("biomas_script_",Sys.Date(),".R"),content=function(file)writeLines(fr_export_script(valid_bundle()),file))
   output$dl_bundle<-downloadHandler(filename=function()paste0("biomas_analysis_",Sys.Date(),".rds"),content=function(file)saveRDS(valid_bundle(),file))
   output$rscript_preview<-renderText({b<-valid_bundle();paste(head(strsplit(fr_export_script(b),"\n")[[1]],45),collapse="\n")})
