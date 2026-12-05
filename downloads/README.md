@@ -53,7 +53,14 @@ run on the target operating system. Get them from the **Actions** tab
 (*Build BSRT desktop apps* → *Run workflow*), or from the Releases page if a
 version tag has been pushed. See `BSRT-desktop/README.md`.
 
-## BioMas_1.3.11.zip — biomathematical sleep model (R/Shiny), latest
+## BioMas_1.3.12.zip — biomathematical sleep model (R/Shiny), latest
+
+A copy of `/BioMas` (BioMas 1.3.12). Same as 1.3.11, with every model
+prediction drawn in Farrow & Ball Belvedere Blue (shown as #5e86a3). Unzip it
+and run `shiny::runApp("BioMas_1.3.12")` from the parent folder; `README.md`
+inside lists the required packages.
+
+## BioMas_1.3.11.zip — biomathematical sleep model (R/Shiny)
 
 A copy of `/BioMas` (BioMas 1.3.11). Same as 1.3.10 (DANCE colour scheme),
 with every model prediction drawn in dark blue. Unzip it and run
