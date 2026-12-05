@@ -1,4 +1,4 @@
-# BioMas 1.3.10 — corrected mathematical core, original preliminary interface retained.
+# BioMas 1.3.11 — corrected mathematical core, original preliminary interface retained.
 # Based on Farimato(prelim).R supplied on 18 September 2026.
 # Published model defaults are distinguished from unvalidated composite choices.
 # options(biomas.launch=FALSE) loads definitions without launching the app.
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({library(shiny);library(shinydashboard);library(s
 # To load functions without launching: options(biomas.launch = FALSE); source(...)
 # Sources and assumptions are documented beside the relevant controls and in exports.
 
-FR_VERSION <- "BioMas 1.3.10"
+FR_VERSION <- "BioMas 1.3.11"
 FR_REFERENCES <- c(
   model_2021 = "https://doi.org/10.1016/j.trf.2021.04.006",
   model_2024jtb = "https://doi.org/10.1016/j.jtbi.2024.111851",
@@ -1296,7 +1296,7 @@ BIOMAS_GROUP_COLORS <- c("#00b0be", "#f45f74", "#98c127", "#ffb255",
                          "#8fd7d7", "#ff8ca1", "#bdd373", "#ffcd8e")
 BIOMAS_GROUP_DASH <- c("solid", "dash", "dot", "dashdot", "longdash", "longdashdot", "dash", "dot")
 BIOMAS_COL <- list(
-  model = "#33322e",            # model predictions and other emphasis lines
+  model = "#1a3a6b",            # dark blue: every model prediction (KSS, PVT, index, states)
   neutral = "#7a7873",          # thresholds, identity line, zero line
   kss = "#00b0be", vas = "#f45f74", pvt = "#98c127",   # single-series observations
   above = "#00b0be", below = "#f45f74",                # residual bars
@@ -2431,7 +2431,7 @@ biomas_calib_box <- function(prefix) {
 
 ui <- dashboardPage(
   skin = "blue",
-  dashboardHeader(title = "BioMas 1.3.10"),
+  dashboardHeader(title = "BioMas 1.3.11"),
   dashboardSidebar(
     sidebarMenu(id = "tabs",
       menuItem("Schedule",   tabName = "schedule", icon = icon("bed")),
