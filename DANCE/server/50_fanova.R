@@ -1783,10 +1783,13 @@
     eta_lab     <- if(eta_partial) "partial \u03b7\u00b2" else "\u03b7\u00b2"
     mean_eta    <- mean(res$eta_squared, na.rm = TRUE)
 
+    max_eta     <- max(res$eta_squared, na.rm = TRUE)
     cat("Effect Size Summary (", eta_lab, "):\n", sep = "")
-    cat("Mean ", eta_lab, ": ", round(mean_eta, 4), "\n", sep = "")
-    cat("Max  ", eta_lab, ": ", round(max(res$eta_squared, na.rm = TRUE), 4),
+    cat("Mean ", eta_lab, ": ", round(mean_eta, 4), " (", dance_es_label(mean_eta, "eta2"), ")\n", sep = "")
+    cat("Max  ", eta_lab, ": ", round(max_eta, 4), " (", dance_es_label(max_eta, "eta2"), ")",
         " at ", hover_time_labels(res$time_points)[which.max(res$eta_squared)], "\n", sep = "")
+    cat(strwrap(paste("Size words and the dotted lines of the plot:", DANCE_ES_RULES_TEXT[["eta2"]],
+                      "-- conventions, not properties of the data."), 76), sep = "\n")
     if(any(!is.finite(res$eta_squared)))
       cat("Not computable at ", sum(!is.finite(res$eta_squared)),
           " of ", length(res$eta_squared),

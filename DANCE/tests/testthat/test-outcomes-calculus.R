@@ -13,7 +13,7 @@ app_dir <- if (dir.exists("server")) "." else if (dir.exists("../../server")) ".
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
 e <- new.env()
-for (f in c("07_helpers_circular", "08_helpers_cosinor", "08c_helpers_circstat", "08d_helpers_traj", "08e_helpers_trajfit",
+for (f in c("07_helpers_circular", "08_helpers_cosinor", "08q_helpers_effectsize", "08c_helpers_circstat", "08d_helpers_traj", "08e_helpers_trajfit",
             "08f_helpers_trajinf", "08g_helpers_trajband", "08h_helpers_twostage"))
   sys.source(file.path(app_dir, "server", paste0(f, ".R")), envir = e)
 ex <- parse(file.path(app_dir, "server", "72_harmonic.R"), encoding = "UTF-8")

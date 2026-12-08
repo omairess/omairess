@@ -213,10 +213,15 @@ testServer(server, {
   env <- new.env(parent = globalenv()); env$dance_input_data <- values$data
   ok <- tryCatch({ eval(parse(text = code), envir = env); TRUE }, error = function(e) { cat("   script error:", conditionMessage(e), "\n"); FALSE })
   sc <- if (ok) env$dance_dlmo_comparisons(env$dlmo_run, "fixed")$test$tests else NULL
-  chk(ok && isTRUE(all.equal(sc[, c("estimate", "lo", "hi", "statistic", "df1", "df2", "p", "p_adj")],
-                             cp$test$tests[, c("estimate", "lo", "hi", "statistic", "df1", "df2", "p", "p_adj")])),
-      "three conditions: the exported script gives the app's tests and contrasts",
-      "three conditions: the script's comparisons differ from the app's")
+  cols <- c("estimate", "lo", "hi", "statistic", "df1", "df2", "p", "p_adj", "eta2_partial", "eta2_lo", "eta2_hi", "eta2_size")
+  chk(ok && all(cols %in% names(sc)) && isTRUE(all.equal(sc[, cols], cp$test$tests[, cols])) &&
+        all(is.finite(cp$test$tests$eta2_partial)),
+      "three conditions: the exported script gives the app's tests, contrasts and effect sizes",
+      "three conditions: the script's comparisons or effect sizes differ from the app's")
+  chk(any(grepl("Effect size", render("three conditions table", output$dlmo_test_table), fixed = TRUE)) &&
+        any(grepl("partial eta-squared = ", rep, fixed = TRUE)) && any(grepl("Field, 2013", rep, fixed = TRUE)),
+      "three conditions: the table and the report give partial eta-squared with its benchmarks",
+      "three conditions: the effect sizes are missing from the table or the report")
 })
 
 # Column names whose first number is not the hour: two columns read as the

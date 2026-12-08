@@ -91,7 +91,11 @@
     mod <- values$reg_model
     cat("Method:", mod$method, "\n")
     cat("Coefficients:", paste(rownames(mod$beta.hat), collapse=", "), "\n")
-    if(!is.null(mod$r2_t)) cat("Mean R2:", round(mean(mod$r2_t, na.rm=TRUE), 3), "\n")
+    if(!is.null(mod$r2_t)) {
+      m2 <- mean(mod$r2_t, na.rm = TRUE)
+      cat("Mean R2:", round(m2, 3), paste0("(", dance_es_label(m2, "r2"), ";"),
+          "R-squared:", "< .02 very weak, < .13 weak, < .26 moderate, otherwise substantial, Cohen, 1988)\n")
+    }
     if(identical(mod$inference, "analytic-t-fdr")) {
       cat("\nInference: p-values come from the ANALYTICAL OLS standard\n")
       cat(sprintf("error, beta / sqrt(diag((X'X)^-1) * sigma2(t)), referred to t on %s df,\n",

@@ -142,6 +142,13 @@ dance_pc_omnibus <- function(scores, g, conf = 0.95) {
        kw_df = if (is.null(kw)) NA_real_ else unname(kw$parameter),
        kw_p = if (is.null(kw)) NA_real_ else kw$p.value,
        eta2 = eta2, omega2 = omega2, epsilon2 = eps2,
+       # the interval of eta-squared (effectsize::F_to_eta2 on Fisher's F, whose
+       # point value is the eta2 above) and the size words of all three
+       # (Field, 2013; effectsize's rules, the same for omega- and epsilon-squared)
+       eta2_lo = dance_es_from_stat("F", Ff, df1, df2)$es_lo,
+       eta2_hi = dance_es_from_stat("F", Ff, df1, df2)$es_hi,
+       eta2_size = dance_es_label(eta2, "eta2"), omega2_size = dance_es_label(omega2, "eta2"),
+       epsilon2_size = dance_es_label(eps2, "epsilon2"),
        ms_within = ms_w, df_within = df2)
 }
 
@@ -215,6 +222,7 @@ dance_pc_posthoc <- function(scores, g, method = "holm", conf = 0.95,
   if (!length(rows)) return(NULL)
   out <- do.call(rbind, rows)
   out$p_adj <- dance_pc_adjust(out$p_raw, method)
+  out$g_size <- dance_es_label(out$hedges_g, "d")       # Cohen's (1988) words for d, used for g
   out$method <- method
   # Tukey / Games-Howell control the family rate by construction, so p_raw for
   # them is already the adjusted quantity. Say so rather than leaving two

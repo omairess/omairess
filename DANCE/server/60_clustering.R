@@ -1368,12 +1368,12 @@
     n_groups <- ncol(cont_table)
     table_cells <- length(cont_table)
 
-    # Perform chi-square test (works for any table size)
-    chi_test <- tryCatch({
-      suppressWarnings(chisq.test(cont_table))
-    }, error = function(e) {
-      NULL
-    })
+    # Perform chi-square test (works for any table size), with Cramér's V
+    # (server/08q_helpers_effectsize.R; the same call is in the script)
+    assoc <- dance_cluster_association(clusters, groups)
+    chi_test <- if (isTRUE(assoc$ok))
+      list(statistic = assoc$chisq, parameter = assoc$df, p.value = assoc$p,
+           expected = assoc$min_expected) else NULL
 
     # Check if chi-square assumptions are violated (expected frequencies < 5)
     chi_warning <- FALSE
@@ -1459,21 +1459,11 @@
       output_text <- paste0(output_text, "This may occur with very sparse tables or unusual data distributions.\n\n")
     }
 
-    # Calculate and report effect size (Cramér's V)
-    if(!is.null(chi_test)) {
-      n <- sum(cont_table)
-      k <- min(nrow(cont_table), ncol(cont_table))
-      cramers_v <- sqrt(chi_test$statistic / (n * (k - 1)))
-      output_text <- paste0(output_text, "Effect Size (Cramér's V): ", round(cramers_v, 3), "\n")
-      if(cramers_v < 0.1) {
-        output_text <- paste0(output_text, "  (Negligible effect)\n")
-      } else if(cramers_v < 0.3) {
-        output_text <- paste0(output_text, "  (Small effect)\n")
-      } else if(cramers_v < 0.5) {
-        output_text <- paste0(output_text, "  (Medium effect)\n")
-      } else {
-        output_text <- paste0(output_text, "  (Large effect)\n")
-      }
+    # Effect size: bias-adjusted Cramér's V (effectsize), with its size word
+    if(isTRUE(assoc$ok) && is.finite(assoc$V)) {
+      output_text <- paste0(output_text, "Effect size: ",
+                            dance_es_text(assoc$V, assoc$V_lo, assoc$V_hi, "Cramér's V (bias-adjusted)", assoc$V_size),
+                            "\n  ", dance_es_rules_note("V"), "\n")
     }
 
     output_text

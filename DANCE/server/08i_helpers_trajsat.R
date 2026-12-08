@@ -434,6 +434,9 @@ dance_traj_sat_pairwise <- function(sf, what, adjust = c("holm", "bonferroni", "
   })
   tab <- do.call(rbind, rows)
   tab$p_adj <- if (identical(adjust, "none")) tab$p_raw else stats::p.adjust(tab$p_raw, adjust)
+  # approximate partial eta-squared from each Wald t on its df
+  es <- dance_es_from_stat("t", tab$statistic, tab$df2)
+  tab$eta2_partial <- es$es; tab$eta2_lo <- es$es_lo; tab$eta2_hi <- es$es_hi; tab$eta2_size <- es$es_size
   rownames(tab) <- NULL
   list(ok = TRUE, what = what, table = tab, adjust = adjust, conf = conf,
        ratio = identical(v$scale, "log"), df = sf$df)

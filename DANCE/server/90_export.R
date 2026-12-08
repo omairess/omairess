@@ -477,7 +477,7 @@
     # would silently produce different numbers says so instead.
     add("# THE ENVIRONMENT THIS ANALYSIS RAN IN")
     add("#   ", R.version.string)
-    .pk <- c("fda", "mgcv", "fda.usc", "minpack.lm", "cluster",
+    .pk <- c("fda", "mgcv", "fda.usc", "minpack.lm", "cluster", "effectsize",
              "ggplot2", "plotly", "dplyr")
     .have <- character(0)
     for (.p in .pk) {
@@ -504,6 +504,13 @@
     add("  invisible(NULL)")
     add("}")
     add("dance_check_env(dance_recorded_versions)")
+    add("")
+    add("# EFFECT SIZES come from the effectsize package (without it they are NA):")
+    add("# partial eta-squared from each F or t and its df (approximate for a Welch or")
+    add("# mixed-model test), Cohen's d (pooled SD; d_z when paired), rank")
+    add("# epsilon-squared for Kruskal-Wallis, bias-adjusted Cramér's V for a table.")
+    add("# 95% intervals. Size words (conventions, not properties of the data):")
+    for (.r in c("eta2", "d", "V")) add("#   ", DANCE_ES_RULES_TEXT[[.r]])
     add("")
 
     # ---- Kernel emission with its dependency closure --------------------
@@ -1152,6 +1159,20 @@
       add("print(table(cluster_assignments))")
       add("")
 
+      # Cluster x group association and its effect size (Cramér's V), on the
+      # APP's cluster assignments (k-means starts at random, so a rerun above
+      # can label or split the clusters differently).
+      if(!is.null(values$group_labels)) {
+        cg <- tryCatch(get_cluster_group_labels(), error = function(e) values$group_labels)
+        add("# Cluster x group association: chi-square test and bias-adjusted Cramér's V")
+        add("# (effectsize), on the clusters the app found. ", dance_es_rules_note("V"))
+        emit_kernel("dance_cluster_association")
+        add("app_cluster_assignments <- ", dance_export_vec(as.integer(values$clustering_results$cluster_assignments)))
+        add("cluster_group_labels <- ", dance_export_vec(as.character(cg)))
+        add("cluster_assoc <- dance_cluster_association(app_cluster_assignments, cluster_group_labels)")
+        add("print(cluster_assoc[c('chisq', 'df', 'p', 'V', 'V_lo', 'V_hi', 'V_size')])")
+        add("")
+      }
       if(!is.null(values$clustering_results$r_squared)) {
         add("# Clustering fit statistics:")
         add("#   R² (variance explained): ", sprintf("%.4f", values$clustering_results$r_squared))

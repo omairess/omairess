@@ -285,6 +285,25 @@ macOS binaries have to be relocated and signed there.
     single `.rds` (data, smoothing, every fitted model, and the package
     versions they were computed under).
 
+## Effect sizes
+
+Every group test carries an effect size, from the **effectsize** package
+(optional; without it the columns are empty and the app says so), with its
+95% interval and a size word:
+
+- a test of a factor (an *F*, or a *t*): **partial eta-squared**, the share of
+  variance it explains (approximate for Welch and mixed-model tests;
+  multivariate for a MANOVA);
+- two groups or two conditions on raw values: also **Cohen's d** (pooled SD),
+  or *d<sub>z</sub>* when paired;
+- Kruskal-Wallis: rank epsilon-squared; a cluster x group table: Cramér's V;
+- circular tests (Watson-Williams): none, the difference in hours is the size.
+
+The size words are named conventions, not properties of the data:
+eta-squared after Field (2013) (< .01 very small, < .06 small, < .14 medium,
+otherwise large), *d* after Cohen (1988) (< .2, < .5, < .8), Cramér's V after
+Funder & Ozer (2019). Details: CALCULATIONS_LOG.md, section 39.
+
 ## Terminology: the time-averaged midline level
 
 The app reports the **time-averaged midline level**: the midline of the fitted

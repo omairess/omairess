@@ -566,6 +566,10 @@ dance_traj_contrasts <- function(fit, what = "level",
     tab$p_adj <- tab$p_raw
     if (!identical(adjust, "none"))
       tab$p_adj <- stats::p.adjust(tab$p_raw, method = adjust)
+    # approximate partial eta-squared from each F and its (Kenward-Roger or
+    # Satterthwaite) df; none for a chi-square row (no denominator df)
+    es <- dance_es_from_stat(ifelse(is.finite(tab$df2), "F", "none"), tab$statistic, tab$df1, tab$df2)
+    tab$eta2_partial <- es$es; tab$eta2_lo <- es$es_lo; tab$eta2_hi <- es$es_hi; tab$eta2_size <- es$es_size
     rownames(tab) <- NULL
     joint <- any(tab$joint)
     return(list(ok = TRUE, what = what, harmonic = harmonic, method = tab$method[1],

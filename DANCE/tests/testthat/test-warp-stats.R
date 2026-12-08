@@ -13,7 +13,7 @@ app_dir <- if (dir.exists("server")) "." else if (dir.exists("../../server")) ".
 skip_if_not_installed("fda"); skip_if_not_installed("nlme")
 suppressPackageStartupMessages(library(fda))
 e <- new.env(parent = globalenv())
-for (f in c("04_helpers_fd.R", "05_helpers_warp.R", "05b_helpers_warpstats.R", "08c_helpers_circstat.R"))
+for (f in c("04_helpers_fd.R", "05_helpers_warp.R", "05b_helpers_warpstats.R", "08c_helpers_circstat.R", "08q_helpers_effectsize.R"))
   sys.source(file.path(app_dir, "server", f), envir = e)
 
 test_that("the non-periodic shift aligns curves (it used to move them the wrong way)", {

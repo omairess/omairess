@@ -334,6 +334,9 @@ dlmo_test_frame <- function(cp) {
   # the Holm-adjusted p of the pairwise contrasts, when there are any
   if (any(is.finite(tt$p_adj)))
     out[["p (Holm)"]] <- ifelse(is.finite(tt$p_adj), sub("^0", "", sprintf("%.3f", tt$p_adj)), "")
+  # partial eta-squared and, for two groups or two nights, Cohen's d
+  if (!is.null(tt$eta2_partial))
+    out[["Effect size"]] <- vapply(seq_len(nrow(tt)), function(i) dance_dlmo_es_text(tt[i, ]), "")
   out
 }
 
@@ -360,7 +363,10 @@ output$dlmo_compare_ui <- renderUI({
       "participant identifier must repeat across a participant's rows): a paired t test for two",
       "conditions, otherwise a linear mixed model with a random intercept per participant (lmerTest,",
       "Satterthwaite df), with every pair of conditions as a contrast, Holm-adjusted within each group.",
-      "Groups alone: Welch's t test, or Welch's one-way ANOVA."))))
+      "Groups alone: Welch's t test, or Welch's one-way ANOVA.",
+      "Effect size: partial eta-squared from each t or F (approximate for Welch and the mixed model),",
+      "and Cohen's d for two groups (pooled SD) or d<sub>z</sub> for two nights (paired).",
+      dance_es_rules_note(c("eta2", "d"))))))
 })
 
 dlmo_cmp <- reactive({

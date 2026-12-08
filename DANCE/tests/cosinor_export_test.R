@@ -202,6 +202,14 @@ testServer(server, {
     same("every outcome estimate and interval (amplitude and acrophase are simulated, so excluded)",
          lin(oa$estimates)[, c("estimate", "lo", "hi")], lin(sc$traj_outcomes$estimates)[, c("estimate", "lo", "hi")])
     same("every outcome test", oa$tests$statistic, sc$traj_outcomes$tests$statistic)
+    same("every outcome test's partial eta-squared and interval", oa$tests[, c("es", "es_lo", "es_hi")],
+         sc$traj_outcomes$tests[, c("es", "es_lo", "es_hi")])
+    chk(any(is.finite(oa$tests$es)), "the outcome tests carry partial eta-squared",
+        "no outcome test has an effect size")
+    same("every pairwise partial eta-squared", pw$eta2_partial,
+         unlist(lapply(unique(pw$quantity), function(w) {
+           t <- sc$traj_pairwise[[w]]; if (is.null(t$eta2_partial)) rep(NA, length(t$p_adj)) else t$eta2_partial
+         }), use.names = FALSE))
   }
 
   # ====================================================== mixed, AR(1) residuals
@@ -274,6 +282,16 @@ testServer(server, {
          pw[, c("estimate", "p_adjusted")],
          do.call(rbind, lapply(unique(pw$quantity), function(w)
            data.frame(estimate = sc$ts_pairwise[[w]]$estimate, p_adjusted = sc$ts_pairwise[[w]]$p_adj))))
+    same("every two-stage outcome test's partial eta-squared", oa$tests[, c("es", "es_lo", "es_hi")],
+         sc$ts_outcomes$tests[, c("es", "es_lo", "es_hi")])
+    same("every pairwise partial eta-squared and Cohen's d",
+         pw[, c("eta2_partial", "eta2_ci_lo", "eta2_ci_hi", "cohen_d", "d_ci_lo", "d_ci_hi")],
+         do.call(rbind, lapply(unique(pw$quantity), function(w) with(sc$ts_pairwise[[w]],
+           data.frame(eta2_partial = eta2_partial, eta2_ci_lo = eta2_lo, eta2_ci_hi = eta2_hi,
+                      cohen_d = d, d_ci_lo = d_lo, d_ci_hi = d_hi)))))
+    chk(any(is.finite(pw$eta2_partial)) && any(is.finite(pw$cohen_d)),
+        "the two-stage pairwise tables carry partial eta-squared and Cohen's d",
+        "the two-stage pairwise tables have no effect sizes")
   }
 })
 

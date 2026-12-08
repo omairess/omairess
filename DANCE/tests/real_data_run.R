@@ -43,6 +43,7 @@ app_dir <- if (dir.exists("server")) "." else "DANCE"
 `%||%` <- function(a, b) if (is.null(a)) b else a
 source(file.path(app_dir, "server/08_helpers_cosinor.R"))
 source(file.path(app_dir, "server/01c_helpers_norm.R"))   # P20/R9: dance_l2_norm moved ahead of its callers
+source(file.path(app_dir, "server/08q_helpers_effectsize.R"))
 source(file.path(app_dir, "server/09_helpers_pcanova.R"))
 source(file.path(app_dir, "server/03_helpers_clock.R"))
 

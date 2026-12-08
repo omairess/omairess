@@ -66,6 +66,21 @@ dance_outcome_bind <- function(rows) {
   out
 }
 
+# EFFECT SIZES of the outcome tests (server/08q_helpers_effectsize.R): partial
+# eta-squared from each F and its degrees of freedom. A test without a
+# denominator df (a likelihood-ratio chi-square) gets none. `approx` names what
+# makes the value approximate, per row: a mixed-model F (Kenward-Roger or
+# Satterthwaite df) or a multivariate one (MANOVA, Hotelling).
+dance_outcome_add_es <- function(tests, approx = NA_character_) {
+  if (is.null(tests) || !nrow(tests)) return(tests)
+  kind <- ifelse(is.finite(tests$df1) & is.finite(tests$df2), "F", NA_character_)
+  es <- dance_es_from_stat(kind, tests$statistic, tests$df1, tests$df2)
+  multiv <- grepl("MANOVA|Hotelling|Wilks|Pillai", tests$method, ignore.case = TRUE)
+  es$es_note <- ifelse(!is.finite(es$es), NA_character_,
+                ifelse(multiv, "multivariate", if (is.na(approx)) NA_character_ else approx))
+  cbind(tests, es)
+}
+
 # ------------------------------------------------------------------------------
 # MIXED-EFFECTS
 # ------------------------------------------------------------------------------
@@ -237,7 +252,7 @@ dance_outcomes_mixed <- function(ff, tests = NULL, conf = 0.95, n_draw = 6000, c
          lr$df, NA_real_, lr$p, "likelihood-ratio chi-square (ML)")
   }
   list(ok = TRUE, approach = "mixed", estimates = dance_outcome_bind(est),
-       tests = dance_outcome_bind(tst), structure = dance_model_structure(trend, K), trend = trend,
+       tests = dance_outcome_add_es(dance_outcome_bind(tst), "approximate: mixed-model F"), structure = dance_model_structure(trend, K), trend = trend,
        conf = conf, units = ff$dv_units, period = spec$period,
        clock_origin = ff$clock_origin %||% 0)
 }
@@ -373,7 +388,7 @@ dance_outcomes_ts <- function(df, mod, conf = 0.95) {
     }
   }
   list(ok = TRUE, approach = "two-stage", estimates = dance_outcome_bind(est),
-       tests = dance_outcome_bind(tst), structure = dance_model_structure(trend, K), trend = trend,
+       tests = dance_outcome_add_es(dance_outcome_bind(tst)), structure = dance_model_structure(trend, K), trend = trend,
        conf = conf, units = mod$dv_units, period = period,
        clock_origin = dance_clock_origin(mod))
 }
@@ -400,6 +415,13 @@ dance_outcome_value_text <- function(r, period = 24, clock_origin = 0, digits = 
 }
 
 # The test statistic in words: F(df1, df2) = x, or chi-square(df) = x.
+# The effect size of one test row, for a table cell: "η²p = .12 [.01, .27], medium".
+dance_outcome_es_text <- function(r) {
+  if (is.null(r$es) || !is.finite(r$es)) return("")
+  paste0(dance_es_text(r$es, r$es_lo, r$es_hi, type = "η²p", size = r$es_size),
+         if (!is.null(r$es_note) && !is.na(r$es_note)) paste0(" (", r$es_note, ")") else "")
+}
+
 dance_outcome_stat_text <- function(r) {
   if (!is.finite(r$statistic)) return("")
   if (is.finite(r$df2)) sprintf("F(%s, %s) = %.2f", format(r$df1), format(round(r$df2, 1)), r$statistic)
@@ -416,6 +438,7 @@ dance_outcomes_flat <- function(o) {
   a <- if (!is.null(es)) data.frame(table = "estimate", approach = o$approach,
                                     domain_label = unname(DANCE_OUTCOME_DOMAINS[es$domain]), es,
                                     statistic = NA, df1 = NA, df2 = NA, p = NA, method = NA,
+                                    eta2_partial = NA, eta2_ci_lo = NA, eta2_ci_hi = NA, eta2_size = NA, eta2_note = NA,
                                     stringsAsFactors = FALSE)
   b <- if (!is.null(ts)) data.frame(table = "test", approach = o$approach,
                                     domain_label = unname(DANCE_OUTCOME_DOMAINS[ts$domain]),
@@ -423,7 +446,10 @@ dance_outcomes_flat <- function(o) {
                                     cell = NA, estimate = NA, lo = NA, hi = NA, primary = ts$primary,
                                     kind = "test", harmonic = NA, note = ts$note,
                                     statistic = ts$statistic, df1 = ts$df1, df2 = ts$df2, p = ts$p,
-                                    method = ts$method, stringsAsFactors = FALSE)
+                                    method = ts$method,
+                                    eta2_partial = ts$es %||% NA, eta2_ci_lo = ts$es_lo %||% NA,
+                                    eta2_ci_hi = ts$es_hi %||% NA, eta2_size = ts$es_size %||% NA,
+                                    eta2_note = ts$es_note %||% NA, stringsAsFactors = FALSE)
   out <- rbind(a, b); rownames(out) <- NULL
   out <- dance_public_frame(out)
   out

@@ -468,19 +468,19 @@ dance_ts_pairwise <- function(df, mod, what, adjust = c("holm", "bonferroni", "n
                  estimate = d * eff / (2 * pi), se = NA_real_, lo = NA_real_, hi = NA_real_,
                  statistic = ww$F, df1 = ww$df1, df2 = ww$df2, p_raw = ww$p,
                  defined = TRUE, assumption_ok = isTRUE(as_$ok), d = NA_real_,
+                 d_lo = NA_real_, d_hi = NA_real_, d_size = NA_character_,
                  stringsAsFactors = FALSE)
     } else {
       tt <- tryCatch(stats::t.test(v1, v2, var.equal = FALSE, conf.level = conf),
                      error = function(e) NULL)
       if (is.null(tt)) return(NULL)
-      sp <- sqrt(((length(v1) - 1) * stats::var(v1) + (length(v2) - 1) * stats::var(v2)) /
-                   (length(v1) + length(v2) - 2))
+      dd <- dance_es_d(v2, v1)                      # Cohen's d (pooled SD) of a - b, effectsize
       data.frame(cell1 = a, cell2 = b, n1 = length(v1), n2 = length(v2),
                  estimate = mean(v1) - mean(v2), se = unname(tt$stderr),
                  lo = tt$conf.int[1], hi = tt$conf.int[2],
                  statistic = unname(tt$statistic), df1 = 1, df2 = unname(tt$parameter),
                  p_raw = tt$p.value, defined = TRUE, assumption_ok = TRUE,
-                 d = if (is.finite(sp) && sp > 0) (mean(v1) - mean(v2)) / sp else NA_real_,
+                 d = dd$es, d_lo = dd$es_lo, d_hi = dd$es_hi, d_size = dd$es_size,
                  stringsAsFactors = FALSE)
     }
   })
@@ -488,6 +488,9 @@ dance_ts_pairwise <- function(df, mod, what, adjust = c("holm", "bonferroni", "n
   if (!length(rows)) return(list(ok = FALSE, message = "No pair has two usable values on both sides."))
   tab <- do.call(rbind, rows)
   tab$p_adj <- if (identical(adjust, "none")) tab$p_raw else stats::p.adjust(tab$p_raw, method = adjust)
+  # partial eta-squared from each Welch t (none for the circular Watson-Williams F)
+  es <- dance_es_from_stat(if (circular) "none" else "t", tab$statistic, tab$df2)
+  tab$eta2_partial <- es$es; tab$eta2_lo <- es$es_lo; tab$eta2_hi <- es$es_hi; tab$eta2_size <- es$es_size
   rownames(tab) <- NULL
   list(ok = TRUE, what = what, circular = circular, table = tab, adjust = adjust, conf = conf,
        joint = FALSE,

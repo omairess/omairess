@@ -271,10 +271,11 @@ output$pca_anova_results <- renderPrint({
                 else sprintf("F(%d,%d)=%s", o$df1, o$df2, fmt2(o$F)),
                 format.pval(res$p_omnibus[j], digits = 3, eps = 1e-16),
                 format.pval(res$p_omnibus_adj[j], digits = 3, eps = 1e-16),
-                fmt3(o$omega2), sep))
+                paste(fmt3(o$omega2), o$omega2_size %||% ""), sep))
   }
   cat("\nomega2 is the less optimistic effect size (eta2 is reported per component\n")
   cat("below). With large n a tiny omega2 can carry a very small p: read both.\n")
+  cat(strwrap(dance_es_rules_note(c("eta2", "d")), 80), sep = "\n")
 
   # ---- assumptions --------------------------------------------------------
   hdr("Assumption checks")
@@ -336,8 +337,9 @@ output$pca_anova_results <- renderPrint({
     if (is.finite(o$kw_chisq))
       cat(sprintf("  Kruskal-Wallis chi2(%d) = %s, p = %s   [rank-based, no normality assumption]\n",
                   o$kw_df, fmt2(o$kw_chisq), format.pval(o$kw_p, digits = 3, eps = 1e-16)))
-    cat(sprintf("  eta2 = %s, omega2 = %s, epsilon2 = %s\n",
-                fmt3(o$eta2), fmt3(o$omega2), fmt3(o$epsilon2)))
+    cat(sprintf("  eta2 = %s [%s, %s] %s, omega2 = %s %s, epsilon2 = %s %s\n",
+                fmt3(o$eta2), fmt3(o$eta2_lo %||% NA), fmt3(o$eta2_hi %||% NA), o$eta2_size %||% "",
+                fmt3(o$omega2), o$omega2_size %||% "", fmt3(o$epsilon2), o$epsilon2_size %||% ""))
 
     ph <- res$posthoc[[j]]
     if (is.null(ph)) {
@@ -362,7 +364,7 @@ output$pca_anova_results <- renderPrint({
                   sprintf("%s=%s", r$stat_label, fmt2(r$stat)),
                   format.pval(r$p_raw, digits = 3, eps = 1e-16),
                   if (isTRUE(r$already_adjusted)) "(same)" else format.pval(r$p_adj, digits = 3, eps = 1e-16),
-                  fmt2(r$hedges_g)))
+                  paste(fmt2(r$hedges_g), r$g_size %||% "")))
     }
     cat("\n  The interval is on the score scale, at the confidence level you set. A\n")
     cat("  difference whose interval spans zero is not distinguishable from none,\n")
@@ -512,7 +514,9 @@ output$download_pca_anova <- downloadHandler(
                  F_welch = o$welch_F, p_welch = o$welch_p,
                  KW_chisq = o$kw_chisq, p_KW = o$kw_p,
                  p_used = res$p_omnibus[j], p_across_adjusted = res$p_omnibus_adj[j],
-                 eta2 = o$eta2, omega2 = o$omega2, epsilon2 = o$epsilon2,
+                 eta2 = o$eta2, eta2_ci_lo = o$eta2_lo %||% NA, eta2_ci_hi = o$eta2_hi %||% NA,
+                 eta2_size = o$eta2_size %||% NA, omega2 = o$omega2, omega2_size = o$omega2_size %||% NA,
+                 epsilon2 = o$epsilon2, epsilon2_size = o$epsilon2_size %||% NA,
                  stringsAsFactors = FALSE)
     }))
     ph <- do.call(rbind, lapply(seq_len(res$k), function(j) {

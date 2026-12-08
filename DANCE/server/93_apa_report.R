@@ -898,12 +898,15 @@ dance_apa_report <- function(values, input, title = NULL) {
                  `df` = if (is.null(o)) "--" else sprintf("%s, %s", o$df1, o$df2),
                  `p` = dance_apa_pval(pa$p_omnibus[j]),
                  `p adj` = dance_apa_pval(pa$p_omnibus_adj[j]),
-                 `ω²` = if (is.null(o)) "--" else dance_apa_num(o$omega2, 3, bounded = TRUE)[1],
+                 `ω²` = if (is.null(o)) "--" else paste(dance_apa_num(o$omega2, 3, bounded = TRUE)[1],
+                                                         o$omega2_size %||% ""),
                  check.names = FALSE, stringsAsFactors = FALSE)
     }))
     L <- c(L, dance_md_table(rows)); blank()
     add("*p* values are adjusted across components by the ",
-        dance_apa_method(pa$across_pc_correction), " method.")
+        dance_apa_method(pa$across_pc_correction), " method. ",
+        "ω² (omega-squared) is the variance in the component scores explained by group; ",
+        dance_es_rules_note("eta2"))
     blank()
     add("*What these numbers do not establish.* A component that separates the ",
         "groups is not thereby the component that matters scientifically: the ",
@@ -934,7 +937,10 @@ dance_apa_report <- function(values, input, title = NULL) {
           "groups' complete fitted trajectories differ at all; the three domains then ask how: ",
           "overall response level, circadian-like rhythmicity and homeostatic-like accumulation. ",
           "These describe a periodic and a non-periodic component of the fitted curve; they do not ",
-          "identify the endogenous processes C and S.")
+          "identify the endogenous processes C and S. Each *F* test carries partial eta-squared ",
+          "(η²p = *F* df1 / (*F* df1 + df2)), the share of variance it explains: approximate for a ",
+          "mixed-model *F*, multivariate for a MANOVA; none for a χ² or circular test. ",
+          dance_es_rules_note("eta2"))
       blank()
       for (dom in c("omnibus", "level", "rhythm", "accumulation", "accumulation_model")) {
         t_d <- if (!is.null(o$tests)) o$tests[o$tests$domain == dom, , drop = FALSE] else NULL
@@ -950,7 +956,14 @@ dance_apa_report <- function(values, input, title = NULL) {
               else if (is.finite(r$df2)) sprintf("*F*(%s, %s) = %s", format(r$df1), dance_apa_num(r$df2, 1),
                                                 dance_apa_num(r$statistic, 2))
               else sprintf("\u03c7\u00b2(%s) = %s", format(r$df1), dance_apa_num(r$statistic, 2)) }, ""),
-            p = vapply(t_d$p, dance_apa_pval, ""), Method = t_d$method,
+            p = vapply(t_d$p, dance_apa_pval, ""),
+            `η²p [95% CI]` = vapply(seq_len(nrow(t_d)), function(i) {
+              r <- t_d[i, ]
+              if (!is.finite(r$es %||% NA)) "--"
+              else paste0(sub("^0", "", sprintf("%.2f", r$es)),
+                          sprintf(" [%s, %s]", sub("^0", "", sprintf("%.2f", r$es_lo)), sub("^0", "", sprintf("%.2f", r$es_hi))),
+                          ", ", r$es_size, if (!is.na(r$es_note %||% NA)) paste0(" (", r$es_note, ")") else "") }, ""),
+            Method = t_d$method,
             check.names = FALSE, stringsAsFactors = FALSE)
           L <<- c(L, dance_md_table(rows)); blank()
         }
@@ -1614,11 +1627,15 @@ dance_apa_report <- function(values, input, title = NULL) {
                           gt$groups$group, dance_apa_num(gt$groups$sd, 2), gt$groups$n),
                   collapse = "; "), ". ")
         tt <- gt$tests
-        add(paste(sprintf("%s, %s(%s) = %s, %s", tt$test,
+        add(paste(sprintf("%s, %s(%s) = %s, %s%s", tt$test,
                           ifelse(grepl("Kruskal", tt$test), "*H*", "*F*"), tt$df,
                           dance_apa_num(tt$statistic, 2),
-                          vapply(tt$p, dance_apa_p, character(1))),
+                          vapply(tt$p, dance_apa_p, character(1)),
+                          vapply(seq_len(nrow(tt)), function(i) if (is.finite(tt$es[i]))
+                            paste0(", ", dance_es_text(tt$es[i], tt$es_lo[i], tt$es_hi[i], tt$es_type[i], tt$es_size[i]))
+                            else "", "")),
                   collapse = "; "), ".")
+        if (any(is.finite(tt$es))) add(" ", dance_es_rules_note(c("eta2", "epsilon2")))
       }
     }
     blank()

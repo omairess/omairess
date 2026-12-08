@@ -2073,3 +2073,80 @@ Kernel emitted from the same function.
     of the columns;
   - `tests/fpca_rotation_app_test.R`: the app with and without rotation,
     the report, and the script equal to the app.
+
+## 39. Effect sizes with every test, and what their size means
+
+**Rule** (`server/08q_helpers_effectsize.R`). Every number comes from the
+effectsize package (Ben-Shachar, Lüdecke & Makowski, 2020, JOSS 5:2815); no
+effect size is computed in-house except where one already was (below).
+- **A test of a factor** (an F, or a t on one df): **partial eta-squared**,
+  the share of variance the effect explains, from the statistic and its df:
+  `effectsize::F_to_eta2` / `t_to_eta2`, eta²p = F df1 / (F df1 + df2)
+  (t² / (t² + df)), with the two-sided 95% interval. With one factor it is
+  eta-squared itself.
+- **Two groups or two conditions on raw values:** also **Cohen's d**
+  (`effectsize::cohens_d`, pooled SD, the d Cohen's benchmarks were defined
+  for), or **d_z** for paired values; b − a in the app's direction.
+- **A rank test:** rank epsilon-squared (`effectsize::rank_epsilon_squared`).
+- **A contingency table:** bias-adjusted **Cramér's V**
+  (`effectsize::chisq_to_cramers_v`, from the uncorrected chi-square).
+- **Size words:** effectsize's own rules, named wherever they are shown:
+  eta-/epsilon-/omega-squared Field (2013) after Cohen (1988) (< .01 very
+  small, < .06 small, < .14 medium, otherwise large); d and g Cohen (1988)
+  (|d| < .2 very small, < .5 small, < .8 medium, otherwise large); Cramér's V
+  Funder & Ozer (2019); R² Cohen (1988). They are stated as conventions, not
+  properties of the data.
+- **Caveats stated with the numbers:** eta²p from a mixed-model F (Kenward-
+  Roger / Satterthwaite df), a Wald t, or Welch's F is **approximate**; from a
+  MANOVA / Hotelling F it is the **multivariate** eta-squared. A chi-square
+  (likelihood-ratio) row and a z-test (mixed amplitude / acrophase contrasts)
+  have no denominator df and get none. **Circular tests** (Watson-Williams,
+  Rayleigh) get none: no analogue of eta-squared is established; the
+  difference in hours is the effect size.
+
+**Where.**
+- Cosinor (tab 6), three-question outcome tests, mixed and two-stage
+  (`dance_outcome_add_es()`, 08k): columns `es`, `es_lo`, `es_hi`, `es_size`,
+  `es_note`; shown in the tab, the CSV and the report table.
+- Pairwise tables: two-stage Welch t (`dance_ts_pairwise`, 08h) gets eta²p and
+  Cohen's d with its interval (d was computed in-house with the pooled SD; it
+  now comes from effectsize, same value); mixed block contrasts
+  (`dance_traj_contrasts`, 08g) and the saturating-trend contrasts
+  (`dance_traj_sat_pairwise`, 08i) get eta²p. Shown in the tables and in the
+  pairwise CSV (`eta2_partial`, `eta2_ci_lo/hi`, `eta2_size`, `cohen_d`,
+  `d_ci_lo/hi`, `d_size`).
+- DLMO (`dance_dlmo_compare`, 08l): eta²p for every t and F; Cohen's d for
+  two groups (Welch t), d_z for two nights (paired t). In the table ("Effect
+  size"), the report and the script.
+- Warping parameters (`dance_warp_group_test`, 05b): eta²p from Welch's F,
+  rank epsilon-squared for Kruskal-Wallis.
+- PC-score ANOVA (09): eta², omega², epsilon² and Hedges' g were already
+  computed (in-house, logged earlier); now eta² has its interval
+  (`F_to_eta2` on Fisher's F, same point value) and all four have size words.
+- Clustering: the cluster x group chi-square and Cramér's V moved into
+  `dance_cluster_association()`. **Was:** V unadjusted, from the chi-square
+  with Yates' correction on a 2 x 2 table, with ad-hoc cut-offs (.1/.3/.5).
+  **Now:** bias-adjusted V from the uncorrected chi-square, with its interval
+  and Funder & Ozer's words; the test itself is unchanged except that empty
+  clusters or groups are dropped (they made it undefined). It is now in the
+  script, on the app's cluster assignments.
+- fANOVA eta²(t) and FoSR R²(t): unchanged numbers; size words added to the
+  summaries (the plot's dotted lines were already at .01/.06/.14).
+
+**Effect on results.** No existing test statistic, p or estimate changes
+(the cluster table drops empty levels). New columns only.
+
+**Script.** Every helper above is emitted with `emit_kernel()` from the
+functions that call it; the effectsize version is recorded with the others,
+and the header states the rules. Without effectsize the effect sizes are NA
+and the app says why (it is an optional package).
+
+**Tests.**
+- `tests/testthat/test-effect-sizes.R`: eta²p against F df1/(F df1 + df2) and
+  effectsize's interval; the size words at the cut-offs; d against the
+  pooled-SD formula and d_z against mean/SD of the differences; the cluster
+  test and V against chisq.test and effectsize; DLMO and warp rows.
+- `tests/dlmo_app_test.R`: the script's DLMO effect sizes equal the app's;
+  the table and report show them with the benchmarks.
+- `tests/cosinor_export_test.R`: the script's outcome-test and pairwise
+  effect sizes (eta²p, d) equal the app's, mixed and two-stage.

@@ -694,11 +694,16 @@
       paste(sprintf("  %-14s n = %-3d mean %8.3f  SD %7.3f  median %8.3f",
                     gt$groups$group, gt$groups$n, gt$groups$mean, gt$groups$sd, gt$groups$median),
             collapse = "\n"), "\n\n",
-      paste(sprintf("  %-28s statistic %7.3f  df %-9s p %s", gt$tests$test, gt$tests$statistic,
-                    gt$tests$df, ifelse(gt$tests$p < 0.001, "< .001", sprintf("= %.3f", gt$tests$p))),
+      paste(sprintf("  %-28s statistic %7.3f  df %-9s p %s%s", gt$tests$test, gt$tests$statistic,
+                    gt$tests$df, ifelse(gt$tests$p < 0.001, "< .001", sprintf("= %.3f", gt$tests$p)),
+                    vapply(seq_len(nrow(gt$tests)), function(i) {
+                      z <- gt$tests[i, ]
+                      if (is.finite(z$es)) paste0("\n    ", dance_es_text(z$es, z$es_lo, z$es_hi, z$es_type, z$es_size)) else ""
+                    }, "")),
             collapse = "\n"),
-      if (isTRUE(gt$circular)) "\n\n  Shifts on the cycle are angles: compared as circular means."
-      else "\n\n  Welch's ANOVA does not assume equal variances; Kruskal-Wallis compares ranks.",
+      if (isTRUE(gt$circular)) "\n\n  Shifts on the cycle are angles: compared as circular means. No effect size: there is no established analogue of eta-squared for a circular test."
+      else paste0("\n\n  Welch's ANOVA does not assume equal variances; Kruskal-Wallis compares ranks.\n  ",
+                  dance_es_rules_note(c("eta2", "epsilon2"))),
       if (isTRUE(values$warping_results$method == "linear_shift"))
         "\n  These are the registration's estimates, so they carry its resolution (one grid step)." else "")
   })

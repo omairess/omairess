@@ -16,7 +16,7 @@
 `%||%` <- function(a, b) if (is.null(a)) b else a
 app <- if (dir.exists("server")) "." else ".."
 e <- new.env()
-for (f in c("08_helpers_cosinor", "08c_helpers_circstat", "08d_helpers_traj",
+for (f in c("08_helpers_cosinor", "08q_helpers_effectsize", "08c_helpers_circstat", "08d_helpers_traj",
             "08e_helpers_trajfit", "08f_helpers_trajinf", "08g_helpers_trajband"))
   sys.source(file.path(app, "server", paste0(f, ".R")), envir = e)
 

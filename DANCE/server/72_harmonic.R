@@ -5402,7 +5402,7 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
     if (!isTRUE(r$ok)) return(tags$div(style = "color:#8a5a12;font-size:12px", r$message))
     tb <- r$table
     hdr <- if (r$circular) c("Pair", "Difference (h)", "Watson-Williams", "p", "p adj")
-           else c("Pair", "Estimate", "95% CI", "p", "p adj", "d")
+           else c("Pair", "Estimate", "95% CI", "p", "p adj", "η²p", "d")
     rows <- lapply(seq_len(nrow(tb)), function(i) {
       z <- tb[i, ]
       tags$tr(
@@ -5414,8 +5414,10 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
                 else sprintf("[%.3f, %.3f]", z$lo, z$hi)),
         tags$td(style = "padding:3px 12px 3px 0;font-family:monospace", dance_fmt_p(z$p_raw)),
         tags$td(style = "padding:3px 12px 3px 0;font-family:monospace;font-weight:600", dance_fmt_p(z$p_adj)),
+        if (!r$circular) tags$td(style = "padding:3px 12px 3px 0;font-family:monospace;color:#777",
+                                 dance_es_cell(z$eta2_partial, z$eta2_size)),
         if (!r$circular) tags$td(style = "padding:3px 0;font-family:monospace;color:#777",
-                                 if (is.finite(z$d)) sprintf("%.2f", z$d) else ""))
+                                 dance_es_cell(z$d, z$d_size, d = TRUE)))
     })
     tagList(
       tags$table(style = "margin:4px 0",
@@ -5423,6 +5425,10 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
           tags$th(style = "text-align:left;padding:2px 12px 2px 0;font-size:11px;color:#777;font-weight:500", h)))),
         tags$tbody(rows)),
       tags$div(style = "font-size:11px;color:#777", r$unit),
+      tags$div(style = "font-size:11px;color:#777",
+               if (r$circular) "No effect size for a circular test (no established analogue of eta-squared); the difference in hours is its size."
+               else paste("η²p: partial eta-squared from Welch's t (t²/(t² + df)); d: Cohen's d (pooled SD), a − b.",
+                          dance_es_rules_note(c("eta2", "d")))),
       dance_help(r$note))
   }
 
@@ -5767,6 +5773,7 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
                    if (nzchar(q)) dance_eq_link(paste0("test:", q))),
                 td(dance_outcome_stat_text(r), style = "font-family:monospace"),
                 td(dance_fmt_p(r$p), style = "font-family:monospace"),
+                td(dance_outcome_es_text(r), style = "font-family:monospace;color:#555"),
                 td(r$method, style = "color:#777;font-size:11px"),
                 td(if (is.na(r$note)) "" else r$note, style = "color:#8a5a12;font-size:11px"))
       })
@@ -5798,6 +5805,10 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
         if (identical(o$approach, "mixed")) "estimates and tests from the one mixed-effects model"
         else "group means of the per-participant estimates, each treated as exact"))),
       lapply(c("omnibus", "level", "rhythm", "accumulation", "accumulation_model"), section),
+      if (!is.null(ts) && any(is.finite(ts$es))) dance_status(style = "font-size:11px;color:#777",
+        paste("η²p: partial eta-squared, the share of variance the test's effect explains, from its F",
+              if (identical(o$approach, "mixed")) "(approximate for a mixed-model F)" else "",
+              "(multivariate for MANOVA/Hotelling). ", dance_es_rules_note("eta2"))),
       harmonic_tau_diag_ui(),
       dance_help(HTML(paste(
         "<b>Read the omnibus first</b>: it asks whether the groups differ at all. The domains then say",
@@ -5862,7 +5873,8 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
       r <- om[1, ]
       tags$div(style = "display:flex;gap:18px;align-items:center;background:#eef3f6;padding:12px 16px;border-radius:6px",
         tags$div(style = "font-weight:700;font-size:16px;min-width:230px", "Complete fitted trajectory", dance_eq_link("test:full")),
-        tags$div(style = "font-family:monospace;font-size:15px;min-width:190px", stat(r)),
+        tags$div(style = "font-family:monospace;font-size:15px;min-width:190px", stat(r),
+                 tags$div(style = "font-size:12px;color:#555", dance_outcome_es_text(r))),
         tags$div(style = "color:#333", if (isTRUE(r$p < alpha)) "Evidence of an overall difference in the fitted trajectories."
                                        else "No clear evidence of an overall difference in the fitted trajectories."))
     }
@@ -5876,6 +5888,7 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
            if (!is.null(subtitle)) tags$div(style = "color:#666;font-size:12px", subtitle)),
         lapply(cells, function(cl) td(if (est) est_txt(q, cl) else "—", style = "font-family:monospace")),
         if (show_tests) td(if (!is.null(tr) && nrow(tr)) tagList(stat(tr[1, ]), dance_eq_link(paste0(if (multi) "test:" else "zero:", q)),
+                                                           tags$div(style = "font-size:12px;color:#555", dance_outcome_es_text(tr[1, ])),
                                                            tags$div(style = "color:#777;font-size:11px;font-style:italic",
                                                                     if (multi) "(unadjusted secondary)" else "(against zero)"))
                       else "—"))
@@ -5938,6 +5951,10 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
       if (identical(trend, "exp_sat") && identical(mod$tau_spec$mode %||% "fixed", "fixed"))
         "τ is fixed, so the trend-rate and asymptote tests repeat the change test.",
       if (multi) "Confidence intervals are for each group, not for group differences (those are under Detailed statistics → Pairwise comparisons).",
+      if (!is.null(ts) && any(is.finite(ts$es)))
+        paste0("Effect sizes are partial η² (share of variance explained) from each test's F",
+               if (harmonic_is_mixed()) ", approximate for a mixed model" else "",
+               "; size words after Field (2013) / Cohen (1988): .01 small, .06 medium, .14 large -- conventions, not properties of the data."),
       if (!is.null(ts) && length(unique(stats::na.omit(ts$df2[ts$domain != "omnibus"]))) > 1L)
         "Denominator degrees of freedom differ between tests; check them under Detailed statistics.",
       if (isTRUE(mod$dance_settings$use_bounds)) "Parameter bounds were applied: fits on a bound are listed in the summary; check them before publication.",
@@ -7028,7 +7045,7 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
       r <- dance_traj_sat_pairwise(sf, what, adjust = adj, cells = sl$cells)
       if (!isTRUE(r$ok)) return(tags$div(style = "color:#8a5a12;font-size:12px", r$message))
       tb <- r$table
-      hdr <- c("Pair", if (ratio) "Ratio" else "Estimate", "95% CI", "p", "p adj")
+      hdr <- c("Pair", if (ratio) "Ratio" else "Estimate", "95% CI", "p", "p adj", "η²p")
       rows <- lapply(seq_len(nrow(tb)), function(i) {
         z <- tb[i, ]
         tags$tr(
@@ -7039,7 +7056,8 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
           tags$td(style = "padding:3px 12px 3px 0;font-family:monospace",
                   sprintf("[%.3f, %.3f]", z$lo, z$hi)),
           tags$td(style = "padding:3px 12px 3px 0;font-family:monospace", dance_fmt_p(z$p_raw)),
-          tags$td(style = "padding:3px 0;font-family:monospace;font-weight:600", dance_fmt_p(z$p_adj)))
+          tags$td(style = "padding:3px 12px 3px 0;font-family:monospace;font-weight:600", dance_fmt_p(z$p_adj)),
+          tags$td(style = "padding:3px 0;font-family:monospace;color:#777", dance_es_cell(z$eta2_partial, z$eta2_size)))
       })
       tagList(
         if (!is.null(sl$title)) tags$div(style = "font-weight:600;margin-top:10px;font-size:13px", sl$title),
@@ -7057,7 +7075,8 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
       sprintf(paste("Wald t on %d df (participants minus between-participant cells), from the",
                     "per-cell nonlinear mixed model.%s"), sf$df,
               if (identical(adj, "none")) " NO multiplicity adjustment."
-              else sprintf(" p adj is %s-adjusted within each table.", adj)))))
+              else sprintf(" p adj is %s-adjusted within each table.", adj)),
+      "η²p: approximate partial eta-squared from the Wald t and its df.", dance_es_rules_note("eta2"))))
   }
 
   # EVERY pairwise table of the fitted approach, as one data frame for the CSV
@@ -7080,7 +7099,10 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
                  conf_level = r$conf %||% 0.95,
                  statistic = col("statistic"), df1 = col("df1"), df2 = col("df2"),
                  p = col("p_raw"), p_adjusted = col("p_adj"), adjustment = r$adjust %||% adj,
-                 joint_test = col("joint"), cohen_d = col("d"),
+                 joint_test = col("joint"),
+                 eta2_partial = col("eta2_partial"), eta2_ci_lo = col("eta2_lo"),
+                 eta2_ci_hi = col("eta2_hi"), eta2_size = col("eta2_size"),
+                 cohen_d = col("d"), d_ci_lo = col("d_lo"), d_ci_hi = col("d_hi"), d_size = col("d_size"),
                  method = if ("method" %in% names(tb)) tb$method else (r$method %||% ""),
                  stringsAsFactors = FALSE)
     }
@@ -7156,8 +7178,9 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
       # it would read as a missing number rather than an absent quantity, so the
       # header changes with the comparison.
       joint <- isTRUE(r$joint)
-      hdr <- if (joint) c("Pair", "Test", "", "p", "p adj")
-             else c("Pair", "Estimate", "95% CI", "p", "p adj")
+      has_es <- "eta2_partial" %in% names(tb)
+      hdr <- c(if (joint) c("Pair", "Test", "", "p", "p adj")
+               else c("Pair", "Estimate", "95% CI", "p", "p adj"), if (has_es) "η²p")
       rows <- lapply(seq_len(nrow(tb)), function(i) {
         z <- tb[i, ]
         tags$tr(
@@ -7169,8 +7192,10 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
                   if (joint) "" else if (isTRUE(z$defined)) sprintf("[%.3f, %.3f]", z$lo, z$hi) else "—"),
           tags$td(style = "padding:3px 12px 3px 0;font-family:monospace",
                   if (isTRUE(z$defined)) dance_fmt_p(z$p_raw) else "—"),
-          tags$td(style = "padding:3px 0;font-family:monospace;font-weight:600",
-                  if (isTRUE(z$defined)) dance_fmt_p(z$p_adj) else "undefined"))
+          tags$td(style = "padding:3px 12px 3px 0;font-family:monospace;font-weight:600",
+                  if (isTRUE(z$defined)) dance_fmt_p(z$p_adj) else "undefined"),
+          if (has_es) tags$td(style = "padding:3px 0;font-family:monospace;color:#777",
+                              dance_es_cell(z$eta2_partial, z$eta2_size)))
       })
       tagList(
         if (!is.null(x$title)) tags$div(style = "font-weight:600;margin-top:10px;font-size:13px", x$title),
@@ -7178,7 +7203,11 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
           tags$thead(tags$tr(lapply(hdr, function(h)
             tags$th(style = "text-align:left;padding:2px 12px 2px 0;font-size:11px;color:#777;font-weight:500", h)))),
           tags$tbody(rows)),
-        tags$div(style = "font-size:11px;color:#777", r$unit))
+        tags$div(style = "font-size:11px;color:#777", r$unit),
+        tags$div(style = "font-size:11px;color:#777",
+                 if (has_es) paste("η²p: approximate partial eta-squared from each F and its mixed-model df.",
+                                   dance_es_rules_note("eta2"))
+                 else "No eta-squared for these z-tests (no denominator df); the estimate and its interval are the effect size."))
     })
     tagList(blocks, dance_help(
                              res[[1]]$r$note %||% ""))

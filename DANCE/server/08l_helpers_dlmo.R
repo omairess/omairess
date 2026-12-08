@@ -252,6 +252,20 @@ dance_dlmo_describe <- function(d, value, by) {
   }))
 }
 
+# Effect sizes of the comparison rows: partial eta-squared from every t (df in
+# df1) and F, approximate for Welch's F and the mixed model's Satterthwaite
+# tests (es_note); Cohen's d is set by the caller for the two-group Welch t
+# (pooled SD) and the paired t (d_z).
+dance_dlmo_add_es <- function(tests) {
+  is_t <- tests$test %in% c("paired t", "Welch t", "contrast (Satterthwaite)")
+  es <- dance_es_from_stat(ifelse(is_t, "t", "F"), tests$statistic, tests$df1, tests$df2)   # a t's df is in df1
+  tests$eta2_partial <- es$es; tests$eta2_lo <- es$es_lo; tests$eta2_hi <- es$es_hi; tests$eta2_size <- es$es_size
+  tests$eta2_note <- ifelse(!is.finite(es$es), NA_character_,
+                     ifelse(grepl("Satterthwaite", tests$test), "approximate: mixed model",
+                     ifelse(tests$test %in% c("Welch F", "Welch t"), "approximate: Welch", NA_character_)))
+  tests
+}
+
 dance_dlmo_compare <- function(d, value = "dlmo_h", between = FALSE, within = FALSE, conf = 0.95) {
   d <- d[d$status == "determined" & is.finite(d[[value]]), , drop = FALSE]
   d$v <- d[[value]]
@@ -272,9 +286,12 @@ dance_dlmo_compare <- function(d, value = "dlmo_h", between = FALSE, within = FA
                       "compared within participants. With one row per condition, the participant",
                       "identifier chosen at Data Import must repeat across a participant's rows.")))
   row <- function(effect, test, est = NA, lo = NA, hi = NA, stat = NA, df1 = NA, df2 = NA, p = NA, n = NA,
-                  p_adj = NA)
-    data.frame(effect = effect, test = test, estimate = est, lo = lo, hi = hi, statistic = stat,
-               df1 = df1, df2 = df2, p = p, p_adj = p_adj, n = n, stringsAsFactors = FALSE)
+                  p_adj = NA, dd = NULL)
+    dance_dlmo_add_es(data.frame(effect = effect, test = test, estimate = est, lo = lo, hi = hi, statistic = stat,
+               df1 = df1, df2 = df2, p = p, p_adj = p_adj, n = n,
+               d = dd$es %||% NA_real_, d_lo = dd$es_lo %||% NA_real_, d_hi = dd$es_hi %||% NA_real_,
+               d_type = dd$es_type %||% NA_character_, d_size = dd$es_size %||% NA_character_,
+               stringsAsFactors = FALSE))
   if (within && !between && nlevels(d$night) == 2L) {
     w <- stats::reshape(d[, c("id", "night", "v")], idvar = "id", timevar = "night", direction = "wide")
     lv <- levels(d$night); a <- w[[paste0("v.", lv[2])]]; b <- w[[paste0("v.", lv[1])]]
@@ -284,7 +301,7 @@ dance_dlmo_compare <- function(d, value = "dlmo_h", between = FALSE, within = FA
     return(list(ok = TRUE, method = "paired t test", n_pairs = sum(cc), n_unpaired = length(unique(d$id)) - sum(cc),
                 tests = row(sprintf("%s - %s", lv[2], lv[1]), "paired t", unname(tt$estimate),
                             tt$conf.int[1], tt$conf.int[2], unname(tt$statistic), unname(tt$parameter),
-                            NA, tt$p.value, sum(cc))))
+                            NA, tt$p.value, sum(cc), dd = dance_es_d(b[cc], a[cc], paired = TRUE))))
   }
   if (!within) {
     if (nlevels(d$group) == 2L) {
@@ -293,7 +310,8 @@ dance_dlmo_compare <- function(d, value = "dlmo_h", between = FALSE, within = FA
       return(list(ok = TRUE, method = "Welch t test",
                   tests = row(sprintf("%s - %s", lv[2], lv[1]), "Welch t", unname(diff(rev(tt$estimate))),
                               tt$conf.int[1], tt$conf.int[2], unname(tt$statistic), unname(tt$parameter),
-                              NA, tt$p.value, nrow(d))))
+                              NA, tt$p.value, nrow(d),
+                              dd = dance_es_d(d$v[d$group == lv[1]], d$v[d$group == lv[2]]))))
     }
     ow <- stats::oneway.test(v ~ group, data = d)
     return(list(ok = TRUE, method = "Welch one-way ANOVA",
@@ -449,6 +467,16 @@ dance_dlmo_test_text <- function(tr) {
   paste(c(st, p), collapse = ", ")
 }
 
+# The effect sizes of one comparison row, in words: "partial eta-squared = .31
+# [.05, .55], large (approximate: Welch); Cohen's d = 1.10 [0.20, 1.98], large".
+dance_dlmo_es_text <- function(tr) {
+  es <- if (is.finite(tr$eta2_partial %||% NA))
+    paste0(dance_es_text(tr$eta2_partial, tr$eta2_lo, tr$eta2_hi, "partial eta-squared", tr$eta2_size),
+           if (!is.na(tr$eta2_note %||% NA)) paste0(" (", tr$eta2_note, ")") else "")
+  dd <- if (is.finite(tr$d %||% NA)) dance_es_text(tr$d, tr$d_lo, tr$d_hi, tr$d_type, tr$d_size)
+  paste(c(es, dd), collapse = "; ")
+}
+
 # Markdown for the APA report: Methods and Results paragraphs.
 dance_dlmo_apa <- function(r) {
   L <- character(0); add <- function(...) L <<- c(L, paste0(...))
@@ -478,8 +506,10 @@ dance_dlmo_apa <- function(r) {
                                                             sprintf("%.2f", tt$lo[i]), sprintf("%.2f", tt$hi[i])) else "",
                     paste0(dance_dlmo_test_text(tt[i, ]),
                            if (is.finite(tt$p_adj[i])) sprintf(", Holm-adjusted p %s",
-                             if (tt$p_adj[i] < .001) "< .001" else paste("=", sub("^0", "", sprintf("%.3f", tt$p_adj[i])))) else "")),
+                             if (tt$p_adj[i] < .001) "< .001" else paste("=", sub("^0", "", sprintf("%.3f", tt$p_adj[i])))) else "",
+                           if (nzchar(dance_dlmo_es_text(tt[i, ]))) paste0(", ", dance_dlmo_es_text(tt[i, ])) else "")),
                     ""), collapse = "; ")))
+      add(paste("Effect sizes:", dance_es_rules_note(c("eta2", "d"))))
     } else if (r$has_group || r$has_night) add(sprintf("No comparison: %s", cp$test$message))
     if (r$has_bed) {
       pd <- cp$pa_desc
@@ -489,7 +519,8 @@ dance_dlmo_apa <- function(r) {
       if (isTRUE(cp$pa_test$ok)) {
         tt <- cp$pa_test$tests
         add(sprintf("Phase angle comparison (%s): %s.", cp$pa_test$method,
-                    paste(vapply(seq_len(nrow(tt)), function(i) sprintf("%s, %s", tt$effect[i], dance_dlmo_test_text(tt[i, ])), ""),
+                    paste(vapply(seq_len(nrow(tt)), function(i) paste(c(sprintf("%s, %s", tt$effect[i], dance_dlmo_test_text(tt[i, ])),
+                                                                        dance_dlmo_es_text(tt[i, ])[nzchar(dance_dlmo_es_text(tt[i, ]))]), collapse = ", "), ""),
                           collapse = "; ")))
       }
     }

@@ -228,14 +228,23 @@ dance_warp_group_test <- function(est, groups, circular = FALSE, cycle = 1) {
     return(list(ok = TRUE, circular = TRUE, groups = desc,
                 tests = data.frame(test = "Watson-Williams (circular)", statistic = ww$F,
                                    df = sprintf("%s, %s", ww$df1, ww$df2), p = ww$p,
+                                   es = NA_real_, es_lo = NA_real_, es_hi = NA_real_,
+                                   es_type = NA_character_, es_size = NA_character_,
                                    stringsAsFactors = FALSE)))
   }
   w <- stats::oneway.test(est ~ g, var.equal = FALSE)
   k <- stats::kruskal.test(est ~ g)
+  # effect sizes (effectsize): approximate partial eta-squared from Welch's F,
+  # rank epsilon-squared for Kruskal-Wallis
+  ew <- dance_es_from_stat("F", unname(w$statistic), unname(w$parameter[1]), unname(w$parameter[2]))
+  ek <- dance_es_rank_epsilon(est, g)
   list(ok = TRUE, circular = FALSE, groups = desc,
        tests = data.frame(
          test = c("Welch one-way ANOVA", "Kruskal-Wallis"),
          statistic = c(unname(w$statistic), unname(k$statistic)),
          df = c(sprintf("%.0f, %.1f", w$parameter[1], w$parameter[2]), sprintf("%d", as.integer(k$parameter))),
-         p = c(w$p.value, k$p.value), stringsAsFactors = FALSE))
+         p = c(w$p.value, k$p.value),
+         es = c(ew$es, ek$es), es_lo = c(ew$es_lo, ek$es_lo), es_hi = c(ew$es_hi, ek$es_hi),
+         es_type = c(if (is.finite(ew$es)) "partial eta-squared (approximate: Welch)" else NA_character_, ek$es_type),
+         es_size = c(ew$es_size, ek$es_size), stringsAsFactors = FALSE))
 }
