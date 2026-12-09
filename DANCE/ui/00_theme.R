@@ -282,5 +282,6 @@ ui_theme_css <- tags$head(
     })();
   ")),
   tags$link(rel = "stylesheet", type = "text/css", href = "dance-assets/dance-theme.css"),
-  tags$script(src = "dance-assets/dance-plot-style.js")
+  tags$script(src = "dance-assets/dance-plot-style.js"),
+  tags$script(src = "dance-assets/dance-plot-axes.js")
 )

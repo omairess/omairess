@@ -58,7 +58,7 @@ testServer(server, {
   tv <- unlist(xa$tickvals); tt <- unlist(xa$ticktext)
   # "Every hour": a label on each whole-hour column, at that column's x
   keep <- abs(clock - round(clock)) < 1e-6
-  lab <- vapply(clock, function(h) sprintf("%dh%02d", floor(h), round((h - floor(h)) * 60)), "")
+  lab <- vapply(clock, function(h) sprintf("%02d:%02d", floor(h) %% 24, round((h - floor(h)) * 60)), "")
   chk(isTRUE(all.equal(tv, x_data[keep])) && identical(tt, lab[keep]),
       "every hour label sits on the column it names", "the hour labels are not under their columns")
 

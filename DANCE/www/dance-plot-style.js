@@ -195,7 +195,7 @@
 (function () {
   function hook() {
     if (!window.Shiny || !Shiny.addCustomMessageHandler) return false;
-    Shiny.addCustomMessageHandler('dance_quit', function () {
+    Shiny.addCustomMessageHandler('dance_quit', function (msg) {   // Shiny requires the one argument
       document.body.innerHTML = '<div style="font-family:Nunito,sans-serif;color:#363b57;text-align:center;' +
         'margin-top:20vh;font-size:20px">DANCE has stopped. You can close this window.</div>';
       setTimeout(function () { try { window.close(); } catch (e) {} }, 300);

@@ -789,8 +789,9 @@ output$harmonic_density_plot <- renderPlotly({
       p <- add_trace(p, type = "scatterpolar", mode = "markers",
                      r = rep(1.05, length(idx)),
                      theta = dance_hour_to_theta(pts$hours[idx], period),
-                     showlegend = FALSE, name = "subjects",
-                     legendgroup = names(pts$groups)[i],
+                     # their own legend entry, so they can be hidden apart from the ring
+                     name = if (length(pts$groups) > 1) paste("Participants:", names(pts$groups)[i]) else "Participants",
+                     legendgroup = paste0("pp_", names(pts$groups)[i]),
                      marker = list(color = col, size = 9, opacity = 0.8,
                                    symbol = "line-ns-open",
                                    line = list(color = col, width = 2)),

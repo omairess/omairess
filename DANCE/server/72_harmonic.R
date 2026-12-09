@@ -4300,7 +4300,9 @@ fit_cosinor_nonlinear <- function(time, y, period, n_harmonics, trend_type = "no
             p <- p %>% add_trace(
               r = sub$amplitude, theta = td, type = 'scatterpolar', mode = 'markers',
               marker = list(size = 7, color = col, opacity = 0.55),
-              name = paste("Participants (shrunken):", g_name), legendgroup = g_name,
+              # their own legend entry: the participants can be hidden and the
+              # cell's vector kept (and the other way round)
+              name = paste("Participants (shrunken):", g_name), legendgroup = paste0("pp_", g_name),
               text = hov(td), hovertemplate = HT)
           }
         }

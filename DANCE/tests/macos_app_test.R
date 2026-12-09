@@ -147,11 +147,17 @@ if (has_pw) {
   writeLines(c("const { chromium } = require('playwright');",
                "(async () => { const b = await chromium.launch(); const p = await b.newPage();",
                sprintf("  await p.goto('http://127.0.0.1:%s'); await p.waitForTimeout(5000);", port3),
-               "  await p.click('#dance_quit'); await p.waitForTimeout(2000); await b.close(); })();"), js3)
-  system2("node", js3)
+               "  const errs = []; p.on('pageerror', e => errs.push(e.message));",
+               "  await p.click('#dance_quit'); await p.waitForTimeout(2000);",
+               "  console.log('BODY:' + (await p.textContent('body')).replace(/\\s+/g, ' '));",
+               "  console.log('ERRS:' + errs.join(' ; ')); await b.close(); })();"), js3)
+  out3 <- system2("node", js3, stdout = TRUE, stderr = TRUE, env = paste0("NODE_PATH=", Sys.getenv("NODE_PATH")))
   r <- wait_exit(lo3, 20)
   chk(identical(r$code, "EXIT 0") && any(grepl("Quit DANCE pressed; stopping", readLines(logf, warn = FALSE))),
       "the Quit DANCE button stops DANCE at once", "the Quit DANCE button did not stop DANCE")
+  chk(any(grepl("BODY:.*DANCE has stopped", out3)) && !any(grepl("handler must be a function", out3)),
+      "the window then says DANCE has stopped (the message handler is registered)",
+      sprintf("the window was not told DANCE stopped: %s", paste(out3, collapse = " | ")))
 }
 
 # never leave a DANCE running behind the test

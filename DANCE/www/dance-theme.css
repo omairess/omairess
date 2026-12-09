@@ -342,3 +342,30 @@ pre, .shiny-text-output.shiny-bound-output pre, pre.shiny-text-output {
 /* the macOS app's "Quit DANCE" in the header */
 .skin-blue .main-header .navbar .dance-quit > a { color: #fff; font-weight: 700; padding: 15px 18px; }
 .skin-blue .main-header .navbar .dance-quit > a:hover { background: rgba(255, 255, 255, 0.18); }
+
+/* ---- the "Ticks" control on every interactive plot (www/dance-plot-axes.js) ---- */
+.js-plotly-plot { position: relative; }
+.js-plotly-plot > .dance-ticks-btn {
+  position: absolute; top: 4px; left: 4px; z-index: 1002;
+  font: 600 11px/1 Nunito, "Segoe UI", Helvetica, Arial, sans-serif; color: #5b5f7e;
+  background: rgba(255,255,255,0.92); border: 1px solid #dcd8ee; border-radius: 6px;
+  padding: 4px 8px; cursor: pointer; opacity: 0; transition: opacity .15s;
+}
+.js-plotly-plot:hover > .dance-ticks-btn, .js-plotly-plot > .dance-ticks-btn:focus { opacity: 1; }
+.js-plotly-plot > .dance-ticks-panel {
+  position: absolute; top: 30px; left: 4px; z-index: 1003; width: 230px;
+  background: #fff; border: 1px solid #dcd8ee; border-radius: 10px; padding: 10px 12px;
+  box-shadow: 0 6px 18px rgba(54,59,87,.12);
+  font: 12px/1.4 Nunito, "Segoe UI", Helvetica, Arial, sans-serif; color: #363b57;
+}
+.dance-ticks-panel .dance-ticks-title { font-weight: 700; margin-bottom: 6px; }
+.dance-ticks-panel label { display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; margin: 4px 0; font-weight: 500; }
+.dance-ticks-panel select, .dance-ticks-panel input[type=number] { width: 90px; font-size: 12px;
+  padding: 2px 4px; border: 1px solid #dcd8ee; border-radius: 5px; }
+.dance-ticks-panel .dance-ticks-all { justify-content: flex-start; margin-top: 8px; }
+.dance-ticks-panel .dance-ticks-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.dance-ticks-panel button { font-size: 12px; padding: 3px 10px; border-radius: 6px;
+  border: 1px solid #dcd8ee; background: #f7f6fc; color: #363b57; cursor: pointer; }
+.dance-ticks-panel button.primary { background: #7c6fd6; border-color: #7c6fd6; color: #fff; }
+.dance-ticks-panel .dance-ticks-note { margin-top: 6px; font-size: 10.5px; color: #7a7e98; }

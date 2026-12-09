@@ -237,14 +237,14 @@
   }
 
   # Convert decimal hours to "HHhMM" display string (e.g. 20.25 -> "20h15")
+  # A clock hour as HH:MM (24 h clock), the form every label and hover uses.
   decimal_to_hhmm <- function(h) {
-    h_int <- floor(h)
-    m_int <- round((h - h_int) * 60)
-    if (m_int == 60) { h_int <- h_int + 1; m_int <- 0 }
-    sprintf("%dh%02d", h_int, m_int)
+    if (!is.finite(h)) return(NA_character_)
+    tot <- round(h * 60) %% (24 * 60)
+    sprintf("%02d:%02d", tot %/% 60, tot %% 60)
   }
 
-  # Map a vector of normalized x positions (0-1) to formatted "HHhMM" hover strings.
+  # Map a vector of normalized x positions (0-1) to formatted "HH:MM" hover strings.
   # Uses approx() to interpolate against the original measurement positions,
   # so it works for both raw data grids and smooth 100-point interpolated grids.
   hover_time_labels <- function(x_vals) {

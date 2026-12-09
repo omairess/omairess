@@ -215,7 +215,8 @@ dance_plot_mark_gaps <- function(p, gaps, sample_times) {
                                   layer = "below")
     an[[length(an) + 1L]] <- list(x = (gaps$start[i] + gaps$end[i]) / 2, y = 1, xref = "x", yref = "paper",
                                   text = if (!is.null(gaps$label)) gaps$label[i] else "no samples",
-                                  showarrow = FALSE, yanchor = "bottom",
+                                  # inside the shaded band, clear of the plot's toolbar
+                                  showarrow = FALSE, yanchor = "top",
                                   font = list(size = 10, color = "#777"),
                                   hovertext = attr(gaps, "hover")[i] %||% "no sampling time in this interval")
   }
