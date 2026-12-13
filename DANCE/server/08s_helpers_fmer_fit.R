@@ -55,7 +55,8 @@ dance_fmer_spec <- function(...) {
             decompose = TRUE, random = list(list(factor = ".id", type = "fs", label = "participant")),
             engine = "bam", method = "fREML", discrete = TRUE, ar1 = FALSE, rho = 0,
             select = FALSE, scale_terms = character(0), conf = 0.95, n_sim = 10000L,
-            seed = 20251213L, cov = "Vc", adjust = "holm", grid_n = 200L)
+            seed = 20251213L, cov = "Vc", adjust = "holm", grid_n = 200L,
+            nthreads = max(1L, min(8L, (parallel::detectCores() %||% 2L) - 1L)))
   a <- list(...)
   for (nm in names(a)) s[nm] <- list(a[[nm]])
   s
@@ -181,7 +182,7 @@ dance_fmer_fit <- function(d, spec, predictors = list(), interactions = list(), 
     if (engine == "bam") {
       args <- list(formula = fml, data = d, family = fam, method = spec$method,
                    discrete = isTRUE(spec$discrete) && identical(spec$method, "fREML"),
-                   select = isTRUE(spec$select), knots = knots)
+                   select = isTRUE(spec$select), knots = knots, nthreads = spec$nthreads %||% 1L)
       if (isTRUE(spec$ar1)) { args$rho <- spec$rho; args$AR.start <- d$.ar_start }
       do.call(mgcv::bam, args)
     } else {
@@ -384,7 +385,7 @@ dance_fmer_equivalence <- function(fit, L, margin, alpha = 0.05) {
 #                      simultaneous band (joint over a factor's columns)
 #   nonlinear terms    s(x) and ti(t, x) (Wood 2013 tests)
 dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
-  m <- fit$model; sm <- summary(m); st <- sm$s.table; pt <- sm$p.table
+  m <- fit$model; sm <- summary(m, re.test = FALSE); st <- sm$s.table; pt <- sm$p.table
   tt <- fit$code$terms; rows <- list()
   add <- function(...) rows[[length(rows) + 1]] <<- data.frame(..., stringsAsFactors = FALSE)
   for (pred in unique(tt$predictor)) {
@@ -396,7 +397,8 @@ dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
         add(predictor = pred, component = "constant part", test = "Wald t", statistic = pt[cols, 3],
             edf = 1, ref_df = NA_real_, p = pt[cols, 4])
       } else if (length(cols) > 1) {
-        b <- stats::coef(m)[cols]; Vb <- fit$V[cols, cols]
+        ix <- match(cols, names(stats::coef(m)))         # V may carry no dimnames
+        b <- stats::coef(m)[ix]; Vb <- fit$V[ix, ix]
         x2 <- drop(t(b) %*% solve(Vb, b))
         add(predictor = pred, component = "constant part", test = "Wald chi-square", statistic = x2,
             edf = length(cols), ref_df = NA_real_, p = stats::pchisq(x2, length(cols), lower.tail = FALSE))
@@ -436,7 +438,7 @@ dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
 # The smooth terms that are not predictors: the mean function and the random
 # effects, with their edf.
 dance_fmer_smooth_table <- function(fit) {
-  m <- fit$model; st <- summary(m)$s.table
+  m <- fit$model; st <- summary(m, re.test = FALSE)$s.table
   sp <- m$sp
   out <- do.call(rbind, lapply(seq_along(m$smooth), function(i) {
     s <- m$smooth[[i]]
@@ -571,4 +573,17 @@ dance_fmer_pcre_basis <- function(d, spec, code) {
   npc <- min(if (length(hit)) hit[1] else length(e$values), length(e$values))
   fun <- lapply(seq_len(npc), function(k) { ph <- e$functions[, k]; force(ph); function(t) stats::approx(ut, ph, xout = t, rule = 2)$y })
   list(ok = TRUE, npc = npc, eigen = e, fun = fun, t = ut, share = e$share[seq_len(npc)])
+}
+
+# The number of coefficients a specification implies, and a warning when the
+# fit will be slow (penalized least squares cost grows with the cube of it).
+dance_fmer_complexity <- function(d, spec, n_terms = 0) {
+  p <- spec$k_mean + n_terms * (spec$k_fixed + 1)
+  for (r in spec$random %||% list()) {
+    nl <- if (r$factor %in% names(d)) nlevels(droplevels(factor(d[[r$factor]]))) else 0
+    p <- p + nl * switch(r$type, fs = spec$k_re, fs_slope = spec$k_re, pcre = spec$pcre_max %||% 6, 1)
+  }
+  list(coefficients = p,
+       warning = if (p > 2500) sprintf(paste("About %d coefficients: the fit may take several minutes (its cost grows with the cube of this number).",
+                                             "A smaller random-function basis, FPC random effects with fewer components, or a scalar random intercept is faster."), round(p)) else NULL)
 }

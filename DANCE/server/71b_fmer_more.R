@@ -379,7 +379,9 @@ output$fmer_report_html <- renderUI({ md <- paste(fmer_report_md(), collapse = "
 observe({ updateTextAreaInput(session, "fmer_report_text", value = paste(fmer_report_md(), collapse = "\n")) })
 fmer_stamp <- function(ext) sprintf("fmer_%s.%s", format(Sys.time(), "%Y%m%d_%H%M"), ext)
 output$fmer_dl_report_md <- downloadHandler(function() fmer_stamp("md"), function(file) writeLines(fmer_report_md(), file, useBytes = TRUE))
-output$fmer_dl_report_txt <- downloadHandler(function() fmer_stamp("txt"), function(file) writeLines(gsub("[*#`$]", "", fmer_report_md()), file, useBytes = TRUE))
+# the text download is the EDITED text in the box (as the user left it)
+output$fmer_dl_report_txt <- downloadHandler(function() fmer_stamp("txt"), function(file)
+  writeLines(input$fmer_report_text %||% paste(fmer_report_md(), collapse = "\n"), file, useBytes = TRUE))
 output$fmer_dl_report_html <- downloadHandler(function() fmer_stamp("html"), function(file)
   writeLines(c("<!doctype html><html><head><meta charset='utf-8'><title>FMER report</title></head><body style='font-family:sans-serif;max-width:860px;margin:auto'>",
                commonmark::markdown_html(paste(fmer_report_md(), collapse = "\n")), "</body></html>"), file, useBytes = TRUE))

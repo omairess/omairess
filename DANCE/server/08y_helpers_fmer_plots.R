@@ -47,7 +47,8 @@ dance_fmer_palette <- function(levels, gs) {
 # The x axis of the functional index: clock labels where it is clock time.
 dance_fmer_xscale <- function(info, range, gs) {
   step <- gs$x_step
-  br <- if (!is.null(step) && is.finite(step) && step > 0) seq(ceiling(range[1] / step) * step, range[2], by = step) else pretty(range, 8)
+  # few labels: clock labels are long, and many panels are narrow
+  br <- if (!is.null(step) && is.finite(step) && step > 0) seq(ceiling(range[1] / step) * step, range[2], by = step) else pretty(range, 5)
   br <- br[br >= range[1] - 1e-9 & br <= range[2] + 1e-9]
   ggplot2::scale_x_continuous(breaks = br, labels = dance_fmer_time_label(br, info),
                               limits = gs$xlim, expand = ggplot2::expansion(mult = 0.01))
@@ -108,7 +109,7 @@ dance_fmer_gg_heat <- function(M, x, y, gs = list(), diverging = TRUE, xinfo = N
                                              na.value = "#e2e2e8", name = fill_lab)
   if (!is.null(xinfo)) p <- p + dance_fmer_xscale(xinfo, range(x), gs)
   if (!is.null(yinfo) && !discrete_y) {
-    br <- pretty(range(y), 8); br <- br[br >= min(y) & br <= max(y)]
+    br <- pretty(range(y), 5); br <- br[br >= min(y) & br <= max(y)]
     p <- p + ggplot2::scale_y_continuous(breaks = br, labels = dance_fmer_time_label(br, yinfo))
   }
   dance_fmer_labs(p + dance_fmer_theme(gs) + ggplot2::theme(legend.position = "right"), gs, xlab, ylab, title)

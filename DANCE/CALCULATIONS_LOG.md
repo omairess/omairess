@@ -2150,3 +2150,140 @@ and the app says why (it is an optional package).
   the table and report show them with the benchmarks.
 - `tests/cosinor_export_test.R`: the script's outcome-test and pairwise
   effect sizes (eta²p, d) equal the app's, mixed and two-stage.
+
+## 40. Functional mixed-effects regression (FMER) and the hybrid mode
+
+**Engine (established packages, not in-house).** mgcv (Wood 2017): `bam()`
+(fast REML, discretized covariates; Wood, Goude & Shaw 2015; Wood et al. 2017)
+or `gam()` (needed for the Gaussian location-scale family). Smooth-term
+tests: Wood (2013), as `summary.gam` reports them. Factor-smooth random
+functions (`bs = "fs"`) and random effects (`bs = "re"`) are mgcv's own.
+refund, gratia and SCoRES are not used; what they would add is listed below as
+in-house calculations on mgcv's outputs.
+
+**In-house calculations** (`server/08r-08y_helpers_fmer_*.R`):
+- **Parameterization of linear effects.** `x + s(t, by = x, pc = t0)`: the
+  constant part and a time-varying part constrained to zero at the start of
+  the domain (mgcv's point constraint). The complete effect is their sum.
+  Same function space as `s(t, by = x)`; it only separates the two tests.
+- **Simultaneous bands and the sup-t test** (Ruppert, Wand & Carroll 2003;
+  Marra & Wood 2012). For L(t) the prediction or contrast matrix and V the
+  coefficient covariance (`Vc`, with smoothing-parameter uncertainty, or `Vp`):
+  - SE(t) = sqrt(L V L');
+  - draws theta* ~ N(0, V) (`mgcv::rmvn`, fixed seed);
+  - c = the level-quantile of max_t |L theta*| / SE;
+  - band: est ± c SE;
+  - p_sup = P(M ≥ max_t |est / SE|);
+  - joint families use one maximum.
+
+  Non-identity links: the response-scale band is simulated from the full
+  transformed predictions. Tests: test-fmer.R (SE formula, simultaneous wider
+  than pointwise, joint not narrower); fmer_app_test.R (a known difference
+  recovered inside its band).
+- **Functional effect sizes.** IMD, IAD, RMSFD = integrals by the trapezoid
+  rule over the actual grid spacing, divided by the domain length; the maximum
+  |difference| with its sign and location. Test: a sine on an uneven grid.
+- **Supported intervals.** Runs where the simultaneous band excludes the
+  reference; ends linearly interpolated between grid points. Test: a line
+  with known crossings.
+- **Model-implied random-function covariance.**
+  - A factor-smooth level's coefficients have prior covariance
+    G = phi (sum_j lambda_j S_j)^-1. Here S_j is the per-level block of the
+    term's penalty, lambda_j its smoothing parameters, and phi the scale.
+  - K(s,t) = B(s)' G B(t).
+  - Scalar random effects: phi / (lambda c), with c the stored (rescaled)
+    identity penalty.
+
+  Test: the prior precision recovered from the fit itself
+  (phi Vp^-1 - X'X) equals ours (factor-smooth and scalar).
+- **FPC-basis random functions** (as refund::pffr's `pcre`; Scheipl, Staicu &
+  Greven 2015). Steps:
+  1. a fit with the same fixed effects and no random effects;
+  2. its residuals averaged per grouping level on the shared index values;
+  3. their covariance, eigendecomposed with quadrature weights;
+  4. the leading eigenfunctions (a variance share, capped), interpolated
+     linearly;
+  5. independent random scores on each (`s(id, phi_k, bs = "re")`).
+
+  Two-step: the eigenfunctions are held fixed. Checked on a simulation with
+  a known covariance (variance function within about 1.5 units of truth).
+- **Variance decomposition and ICC.** mgcv's random terms are independent, so
+  V_total(t) = sum_q V_q(t) + sigma^2. Two ICC summaries are kept apart:
+  - ICC(t) = V_participant(t) / V_total(t);
+  - integrated: the ratio of integrals, reported beside the average of the
+    ratio.
+
+  Gaussian identity link only; other families get link-scale covariances and
+  no residual share. Test: a scalar random intercept gives the textbook ICC.
+- **Residual fPCA.** Eigendecomposition of W^1/2 K W^1/2 (trapezoid weights
+  W), phi_k = W^-1/2 u_k. Sign convention: the integral is non-negative. Four
+  targets are kept separate: model-implied, fixed-effect residuals,
+  conditional residuals, unconditional.
+- **Item similarity**:
+  - integrated Euclidean distance;
+  - functional correlation (centred);
+  - cosine (uncentred);
+  - shape distance (centred, unit RMS).
+
+  All are integrals with trapezoid weights. Test: the defining invariances.
+- **Templates.**
+  - The reference trajectory's first-harmonic part is fitted by weighted
+    least squares.
+  - Phase template = minus its derivative (small shift), or the finite
+    difference for a stated shift.
+  - Windows are logistic-edged indicators, and the rest are as described in
+    the methods panel.
+  - User templates are evaluated only from a whitelist of arithmetic and
+    math functions.
+
+  Test: derivative identity; unsafe expression refused.
+- **Hybrid orthogonalization.**
+  - B_perp = B - P (P'P)^- P'B, computed by least squares. P holds the
+    parametric columns, including the predictor products and predictor
+    columns.
+  - An eigen rank check drops null directions.
+  - The penalty is carried as Z'SZ (mgcv `paraPen`).
+
+  Test: P'B_perp ≈ 0 on the data. The saturation tau is profiled by maximum
+  likelihood on the parametric model with a participant random intercept,
+  then held. Checked on a simulation (tau 9.5 against 10).
+- **Cross-validation metrics.**
+  - RMSE, MAE;
+  - predictive R2 = 1 - SSE / sum (y - mean y)^2;
+  - Lin's (1989) concordance;
+  - ISE = trapezoid integral of the binned MSE over the index;
+  - the participant-averaged RMSE;
+  - paired participant-level MSE differences with a t interval.
+
+  Test: formula identities.
+- **Randomized quantile residuals** (Dunn & Smyth 1996) for Poisson,
+  binomial, negative binomial, Gamma and beta: the uniform drawn between the
+  CDF at y - 1 and y (discrete) or the CDF at y (continuous), then qnorm.
+- **Leave-one-participant-out influence.** The mean over the index of
+  ((beta_-i(t) - beta(t)) / SE(t))^2, a descriptive functional Cook-type
+  measure. Nobody is excluded on it.
+- **Participant bootstrap.** Participants are resampled with replacement and
+  relabelled, and the whole model is refitted. Limits:
+  - pointwise: percentiles;
+  - simultaneous: from the bootstrap maximum standardized deviation.
+
+**Effect on existing results.** None: the standard FoSR is unchanged. The
+exported script no longer writes its smoothing and visualization sections
+when no curves are selected; before, they referred to a missing matrix.
+
+**Tests.**
+- `tests/testthat/test-fmer.R` covers the rules above.
+- `tests/fmer_app_test.R` runs FMER through the app:
+  - recovery of a known difference, the null covariate, the supported
+    interval and the ICC;
+  - contrasts, windows, items and the template match;
+  - cross-validation and the ML comparison;
+  - the report, 26 tables and 38 static figures;
+  - the hybrid departure;
+  - a long table with unequal spacing;
+  - three refusals.
+
+  The exported script reproduces the coefficients, tests, bands, contrast,
+  ICC, item table and cross-validation (and the hybrid and long-table fits).
+- The simulation validation suite (coverage, bias, false-positive rates) is
+  not part of this change.

@@ -285,6 +285,45 @@ macOS binaries have to be relocated and signed there.
     single `.rds` (data, smoothing, every fitted model, and the package
     versions they were computed under).
 
+## Functional mixed-effects regression (FoSR tab)
+
+The FoSR tab has three modes. **Standard function-on-scalar regression** is
+unchanged. **Functional mixed-effects regression (FMER)** fits a functional
+additive mixed model with mgcv (`bam`, or `gam` for the location-scale family)
+to every observation at its recorded time. Unequal spacing is kept, and
+nothing is smoothed first. The model holds:
+- a population trajectory;
+- time-varying effects of continuous, categorical, ordinal and interacting
+  predictors, or nonlinear surfaces f(t, x);
+- functional random effects: per participant, per curve, nested or crossed.
+  They are factor-smooth or FPC-basis, and scalar random effects are also
+  available.
+
+**Hybrid parametric-functional regression** adds functional corrections to
+the cosinor tab's harmonic and trend model. The corrections are orthogonalized
+against the parametric columns, so they hold only what the parametric model
+cannot represent.
+
+Results, shown only when they apply:
+- specification and model equation;
+- simultaneous-band inference and supported intervals;
+- trajectories, contrasts and functional effect sizes;
+- random-effect covariance, variance decomposition and functional ICC;
+- residual fPCA;
+- functional item signatures (psychometric validation);
+- hybrid decomposition;
+- diagnostics, sensitivity, influence and bootstrap;
+- leakage-free cross-validation;
+- model-specific report text with verified references;
+- a methodological information panel.
+
+Every figure is also a static file (PNG, TIFF, SVG, PDF). The export
+bundle has all tables, figures, the report, references, the data dictionary,
+session information and the R script, which refits the same model (section 14
+of the script). Unsupported specifications are refused with the reason; the
+methodological panel lists what is not available. The arithmetic is in
+CALCULATIONS_LOG.md, section 40.
+
 ## Effect sizes
 
 Every group test carries an effect size, from the **effectsize** package

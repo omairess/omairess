@@ -160,8 +160,15 @@ dance_reset_analyses <- function(values, keep_smoothing = FALSE) {
   values$clustering_results <- NULL
   values$cluster_optimization <- NULL
   values$reg_model <- NULL
-  for (nm in c("fmer_fit", "fmer_settings", "fmer_contrasts", "fmer_items", "fmer_cv", "fmer_insample",
-               "fmer_sens", "fmer_infl", "fmer_boot")) values[[nm]] <- NULL
+  values$fmer_fit <- NULL
+  values$fmer_settings <- NULL
+  values$fmer_contrasts <- NULL
+  values$fmer_items <- NULL
+  values$fmer_cv <- NULL
+  values$fmer_insample <- NULL
+  values$fmer_sens <- NULL
+  values$fmer_infl <- NULL
+  values$fmer_boot <- NULL
   values$harmonic_model <- NULL
   # P18.1, found by the structural guard rather than by the review: these are
   # analysis results too, and pca_anova is a third one the report reads.

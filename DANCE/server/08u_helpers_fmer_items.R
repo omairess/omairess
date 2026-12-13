@@ -88,7 +88,7 @@ dance_fmer_items <- function(d, items, spec, base = list(), item_type = "numeric
       out[[items[i]]] <- dance_fmer_item_extract(full, items[i], item_type, r2i(drop1), full_r2)
     }
     if (mode == "penalized") {
-      st <- summary(full$model)$s.table
+      st <- summary(full$model, re.test = FALSE)$s.table
       notes <- c(notes, "Penalized mode: smooth terms can be shrunk to zero by the double penalty (edf near 0 = removed). Exploratory; not Bayesian spike-and-slab selection.")
       out$.shrinkage <- data.frame(term = rownames(st), edf = st[, "edf"], stringsAsFactors = FALSE)
     }

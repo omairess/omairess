@@ -188,7 +188,9 @@ observeEvent(input$fmer_run, {
   res <- withProgress(message = if (hybrid) "Fitting the hybrid model" else "Fitting the functional mixed model", value = 0.2, {
     d <- tryCatch(fmer_build_long(ds), error = function(e) e)
     if (inherits(d, "error")) list(ok = FALSE, message = conditionMessage(d)) else {
-      incProgress(0.2, detail = sprintf("%d observations", nrow(d)))
+      cx <- dance_fmer_complexity(d, spec, length(preds) + length(ia))
+      if (!is.null(cx$warning)) showNotification(cx$warning, type = "warning", duration = 15)
+      incProgress(0.2, detail = sprintf("%d observations, about %d coefficients", nrow(d), round(cx$coefficients)))
       f <- tryCatch(if (hybrid) dance_fmer_hybrid_fit(d, spec, preds, hs) else dance_fmer_fit(d, spec, preds, ia),
                     error = function(e) list(ok = FALSE, message = conditionMessage(e)))
       if (isTRUE(f$ok)) { incProgress(0.3, detail = "simultaneous bands"); f$outputs <- dance_fmer_outputs(f) }
@@ -450,7 +452,7 @@ fmer_contrast_cur <- reactive({ cr <- fmer_contrast_res(); req(length(cr)); cr[[
 fig_contrast <- reactive({
   r <- fmer_contrast_cur(); f <- values$fmer_fit
   dance_fmer_gg_lines(dance_fmer_band_df(r$band, f$grid, r$label), f$time, fmer_gs(), f$time$label,
-                      sprintf("Difference (%s)", values$fmer_settings$units %||% "outcome units"), r$label, intervals = r$intervals,
+                      sprintf("Difference (%s)", fmer_nz(values$fmer_settings$units) %||% "outcome units"), r$label, intervals = r$intervals,
                       subtitle = sprintf("IAD %s, max %s at %s", dance_fmer_fmt(r$effect$IAD), dance_fmer_fmt(r$effect$max_abs * r$effect$max_sign),
                                          dance_fmer_time_label(r$effect$max_at, f$time)))
 })
@@ -542,13 +544,13 @@ fig_var <- reactive({
   df <- do.call(rbind, c(lapply(seq_len(ncol(dec$V)), function(j) data.frame(t = dec$t, est = sqrt(dec$V[, j]) * sc, group = colnames(dec$V)[j])),
                          if (dec$gaussian) list(data.frame(t = dec$t, est = sqrt(dec$residual) * sc, group = "residual"))))
   dance_fmer_gg_lines(df, f$time, utils::modifyList(fmer_gs(), list(band = "none")), f$time$label,
-                      sprintf("SD (%s)", values$fmer_settings$units %||% "outcome units"), "Model-implied standard deviation of each component", ref = NA)
+                      sprintf("SD (%s)", fmer_nz(values$fmer_settings$units) %||% "outcome units"), "Model-implied SD by component", ref = NA)
 })
 output$fmer_var_plot <- plotly::renderPlotly(fmer_ly(fig_var()))
 fig_icc <- reactive({
   dec <- fmer_dec(); f <- values$fmer_fit; validate(need(!is.null(dec$icc), "No functional ICC: it needs a Gaussian model with a participant random component."))
   dance_fmer_gg_lines(data.frame(t = dec$t, est = dec$icc, group = "ICC"), f$time, utils::modifyList(fmer_gs(), list(band = "none")),
-                      f$time$label, "ICC(t)", "Functional intraclass correlation", ref = NA)
+                      f$time$label, "ICC(t)", "Functional ICC", ref = NA)
 })
 output$fmer_icc_plot <- plotly::renderPlotly(fmer_ly(fig_icc()))
 fmer_cov_mat <- reactive({
@@ -560,7 +562,7 @@ fmer_cov_mat <- reactive({
   } else list(K = z$K, label = "model-implied covariance")
 })
 fig_cov <- reactive({ m <- fmer_cov_mat(); f <- values$fmer_fit; sc <- fmer_unit_scale(f)^2
-  dance_fmer_gg_heat(m$K * sc, f$grid, f$grid, fmer_gs(), FALSE, f$time, f$time, "t", "s", sprintf("Covariance (%s)", m$label), "squared units") })
+  dance_fmer_gg_heat(m$K * sc, f$grid, f$grid, fmer_gs(), FALSE, f$time, f$time, "t", "s", if (grepl("empirical", m$label)) "Covariance (empirical)" else "Covariance (model-implied)", "squared units") })
 fig_cor <- reactive({ m <- fmer_cov_mat(); f <- values$fmer_fit
   dance_fmer_gg_heat(dance_fmer_cor(m$K), f$grid, f$grid, fmer_gs(), TRUE, f$time, f$time, "t", "s", "Correlation (-1 to 1)", "r") })
 output$fmer_cov_heat <- plotly::renderPlotly(fmer_ly(fig_cov()))
