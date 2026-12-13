@@ -149,3 +149,20 @@ test_that("windows and labels read clock time across midnight", {
   expect_equal(c(w$start[1], w$end[1]), c(22, 28)); expect_equal(w$name, c("night", "window 2"))
   expect_equal(e$dance_fmer_time_label(c(8, 31), info), c("08:00", "07:00 (+1d)"))
 })
+
+test_that("non-Gaussian families give link-scale coefficients, response-scale contrasts and their own tests", {
+  set.seed(4); n <- 40; times <- 0:15; g <- rep(c("a", "b"), n / 2)
+  eta <- t(sapply(seq_len(n), function(i) 1 + 0.6 * cos(2 * pi * times / 16) + (g[i] == "b") * 0.5 + rnorm(1, 0, .3)))
+  d <- e$dance_fmer_long_wide(matrix(rpois(length(eta), exp(eta)), n), times, seq_len(n), data.frame(g = g))
+  d <- e$dance_fmer_time(d, "index")
+  f <- e$dance_fmer_fit(d, e$dance_fmer_spec(family = "poisson", n_sim = 500), list(list(name = "g", type = "categorical")))
+  expect_true(f$ok)
+  tst <- e$dance_fmer_tests(f)
+  expect_true(all(c("Wald z", "Wood chi-square", "sup-t") %in% tst$test))
+  cn <- e$dance_fmer_contrast(f, list(g = "b"), list(g = "a"))
+  expect_identical(cn$scale, "response scale"); expect_true(all(cn$band$slo <= cn$band$shi))
+  expect_match(e$dance_fmer_residuals(f)$type, "randomized quantile")
+  expect_null(e$dance_fmer_decomposition(f)$icc)                 # no ICC off the Gaussian scale
+  g2 <- e$dance_fmer_fit(d, e$dance_fmer_spec(family = "gaulss"))
+  expect_false(g2$ok); expect_match(g2$message, "not available yet")
+})

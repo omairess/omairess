@@ -93,7 +93,6 @@ output$fmer_slopes_ui <- renderUI({
   tagList(selectizeInput("fmer_re_slopes", "Scalar random slopes (predictors varying within participants)", choices = pr, multiple = TRUE),
           selectizeInput("fmer_fs_slopes", "Functional random slopes", choices = pr, multiple = TRUE))
 })
-output$fmer_scale_ui <- renderUI(selectizeInput("fmer_scale_preds", "Predictors of the log SD (location-scale)", choices = input$fmer_predictors, multiple = TRUE))
 
 fmer_predictor_list <- reactive({
   pr <- input$fmer_predictors %||% character(0)
@@ -134,7 +133,7 @@ fmer_spec_now <- reactive({
     k_nonlin = input$fmer_k_nonlin %||% 6, k_int = input$fmer_k_int %||% 5, decompose = isTRUE(input$fmer_decompose %||% TRUE),
     random = fmer_random_list(), engine = input$fmer_engine %||% "bam", method = input$fmer_method %||% "fREML",
     discrete = isTRUE(input$fmer_discrete %||% TRUE), ar1 = isTRUE(input$fmer_ar1), rho = input$fmer_rho %||% 0,
-    select = isTRUE(input$fmer_select), scale_terms = input$fmer_scale_preds %||% character(0),
+    select = isTRUE(input$fmer_select),
     conf = input$fmer_conf %||% 0.95, n_sim = as.integer(input$fmer_nsim %||% 10000), seed = as.integer(input$fmer_seed %||% 20251213),
     cov = input$fmer_cov %||% "Vc", adjust = input$fmer_adjust %||% "holm",
     pcre_var = input$fmer_pcre_var %||% 0.95, pcre_max = input$fmer_pcre_max %||% 6)

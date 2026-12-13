@@ -2155,7 +2155,8 @@ and the app says why (it is an optional package).
 
 **Engine (established packages, not in-house).** mgcv (Wood 2017): `bam()`
 (fast REML, discretized covariates; Wood, Goude & Shaw 2015; Wood et al. 2017)
-or `gam()` (needed for the Gaussian location-scale family). Smooth-term
+or `gam()`. The Gaussian location-scale family (`gaulss`) is refused: its
+scale outputs are not implemented. Smooth-term
 tests: Wood (2013), as `summary.gam` reports them. Factor-smooth random
 functions (`bs = "fs"`) and random effects (`bs = "re"`) are mgcv's own.
 refund, gratia and SCoRES are not used; what they would add is listed below as
@@ -2266,6 +2267,12 @@ in-house calculations on mgcv's outputs.
   relabelled, and the whole model is refitted. Limits:
   - pointwise: percentiles;
   - simultaneous: from the bootstrap maximum standardized deviation.
+
+**Families.** Gaussian, beta, binomial, Poisson, negative binomial and Gamma
+run end to end. Coefficient functions are on the link scale, contrasts and
+trajectories on the response scale (simulated), and known-scale families get
+chi-square / z tests. No ICC or residual share is reported off the Gaussian
+scale. Test: test-fmer.R (Poisson; location-scale refused).
 
 **Effect on existing results.** None: the standard FoSR is unchanged. The
 exported script no longer writes its smoothing and visualization sections

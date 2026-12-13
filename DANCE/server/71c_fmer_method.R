@@ -116,7 +116,9 @@ dance_fmer_method_html <- function() {
               tags$li("A parametric bootstrap; the participant-level nonparametric bootstrap is available."),
               tags$li("A calibrated functional equivalence test; the equivalence display is descriptive."),
               tags$li("Joint estimation of a nonlinear saturation time constant with the functional corrections."),
-              tags$li("Nonlinear two-continuous-predictor interactions; linear products are available."))),
+              tags$li("Nonlinear two-continuous-predictor interactions; linear products are available."),
+              tags$li("Functional location-scale models (a predictor-dependent residual SD): mgcv can fit them (gaulss), but their scale outputs are not implemented, so they are not offered."),
+              tags$li("Ordinal (ocat) outcome models."))),
     sec("References", tags$ol(lapply(sort(refs$apa), tags$li)),
         tags$p(tags$i("Package citation: "), tryCatch(format(utils::citation("mgcv")[1], style = "text"), error = function(e) "mgcv")),
         tags$p("gratia and SCoRES are not used: the simultaneous bands are computed directly from the mgcv coefficient covariance."))

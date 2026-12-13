@@ -40,10 +40,10 @@ DANCE_FMER_ENGINE_CAPS <- data.frame(
                  "Covariance with smoothing-parameter uncertainty (Vc)", "Random-effect covariance extraction",
                  "Information criteria (ML refit)", "Double-penalty term selection"),
   bam = c("yes", "yes", "yes", "yes", "yes", "yes",
-          "no: bam has AR(1) on equally spaced data only", "no: the location-scale family needs gam()",
+          "no: bam has AR(1) on equally spaced data only", "no: the location-scale family needs gam(); not offered yet in DANCE",
           "yes", "yes", "yes (from the factor-smooth penalties)", "yes", "yes"),
   gam = c("yes", "yes", "yes", "yes", "yes (ocat via gam as well)",
-          "no: AR(1) is a bam() feature", "no", "yes (gaulss: Gaussian location-scale)",
+          "no: AR(1) is a bam() feature", "no", "engine: yes (gaulss); DANCE: not offered yet (its scale outputs are not implemented)",
           "yes", "yes", "yes (from the factor-smooth penalties)", "yes", "yes"),
   stringsAsFactors = FALSE)
 
@@ -145,6 +145,9 @@ dance_fmer_fit <- function(d, spec, predictors = list(), interactions = list(), 
   }
   for (f in c(".id", ".curve", ".cluster", ".scenario")) if (f %in% names(d)) d[[f]] <- droplevels(factor(d[[f]]))
   chk <- dance_fmer_check(d, spec, code)
+  if (identical(spec$family, "gaulss"))
+    chk$errors <- c(chk$errors, paste("The Gaussian location-scale model is not available yet: its scale outputs (residual SD functions,",
+                                      "scale coefficients, variance ratios) are not implemented, and it is not offered rather than reported partially."))
   if (length(chk$errors))
     return(list(ok = FALSE, message = paste(chk$errors, collapse = " "), errors = chk$errors,
                 warnings = chk$warnings, spec = spec, code = code))
@@ -386,6 +389,9 @@ dance_fmer_equivalence <- function(fit, L, margin, alpha = 0.05) {
 #   nonlinear terms    s(x) and ti(t, x) (Wood 2013 tests)
 dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
   m <- fit$model; sm <- summary(m, re.test = FALSE); st <- sm$s.table; pt <- sm$p.table
+  # known-scale families (Poisson, binomial) report chi-square and z, not F and t
+  scol <- if ("F" %in% colnames(st)) "F" else "Chi.sq"
+  stest <- if (scol == "F") "Wood F" else "Wood chi-square"; ptest <- if (grepl("z", colnames(pt)[3])) "Wald z" else "Wald t"
   tt <- fit$code$terms; rows <- list()
   add <- function(...) rows[[length(rows) + 1]] <<- data.frame(..., stringsAsFactors = FALSE)
   for (pred in unique(tt$predictor)) {
@@ -394,7 +400,7 @@ dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
     if (nrow(lin)) {
       cols <- lin$col[lin$col %in% rownames(pt)]
       if (length(cols) == 1) {
-        add(predictor = pred, component = "constant part", test = "Wald t", statistic = pt[cols, 3],
+        add(predictor = pred, component = "constant part", test = ptest, statistic = pt[cols, 3],
             edf = 1, ref_df = NA_real_, p = pt[cols, 4])
       } else if (length(cols) > 1) {
         ix <- match(cols, names(stats::coef(m)))         # V may carry no dimnames
@@ -407,7 +413,7 @@ dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
         lab <- paste0("s(.t):", lin$col[j])
         if (lab %in% rownames(st))
           add(predictor = pred, component = if (nrow(lin) > 1) paste("time-varying part,", lin$level[j] %||% lin$label[j]) else "time-varying part",
-              test = "Wood F", statistic = st[lab, "F"], edf = st[lab, "edf"], ref_df = st[lab, "Ref.df"], p = st[lab, "p-value"])
+              test = stest, statistic = st[lab, scol], edf = st[lab, "edf"], ref_df = st[lab, "Ref.df"], p = st[lab, "p-value"])
       }
       Ls <- lapply(lin$col, function(cl) dance_fmer_coef_L(fit, cl))
       b <- dance_fmer_band(fit, Ls, joint = length(Ls) > 1)
@@ -420,7 +426,7 @@ dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
       for (lab in c(paste0("s(", nl$col[j], ")"), paste0("ti(.t,", nl$col[j], ")")))
         if (lab %in% rownames(st))
           add(predictor = pred, component = if (startsWith(lab, "ti")) "nonlinear x time (time-varying)" else "nonlinear, time-constant",
-              test = "Wood F", statistic = st[lab, "F"], edf = st[lab, "edf"], ref_df = st[lab, "Ref.df"], p = st[lab, "p-value"])
+              test = stest, statistic = st[lab, scol], edf = st[lab, "edf"], ref_df = st[lab, "Ref.df"], p = st[lab, "p-value"])
     }
   }
   if (!length(rows)) return(NULL)

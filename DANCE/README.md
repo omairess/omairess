@@ -289,7 +289,7 @@ macOS binaries have to be relocated and signed there.
 
 The FoSR tab has three modes. **Standard function-on-scalar regression** is
 unchanged. **Functional mixed-effects regression (FMER)** fits a functional
-additive mixed model with mgcv (`bam`, or `gam` for the location-scale family)
+additive mixed model with mgcv (`bam` or `gam`)
 to every observation at its recorded time. Unequal spacing is kept, and
 nothing is smoothed first. The model holds:
 - a population trajectory;
