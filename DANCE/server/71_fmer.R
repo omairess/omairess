@@ -434,6 +434,9 @@ fmer_vary_set <- reactive({
   vals <- if (cc$type %in% c("continuous", "ordinal_numeric")) suppressWarnings(as.numeric(strsplit(input$fmer_vary_values %||% "", ",")[[1]]))
           else input$fmer_vary_values
   vals <- vals[!is.na(vals)]
+  # the level box can still hold the previous predictor's levels for a moment
+  # after the predictor is changed: wait until it shows this one's
+  if (!cc$type %in% c("continuous", "ordinal_numeric")) req(length(vals), all(vals %in% cc$levels))
   lapply(vals, function(x) list(label = sprintf("%s = %s", v, x), values = stats::setNames(list(x), v)))
 })
 fig_traj <- reactive({
@@ -472,6 +475,10 @@ observeEvent(input$fmer_add_contrast, {
   diffs <- names(cod)[vapply(names(cod), function(n) !identical(as.character(A[[n]]), as.character(B[[n]])), logical(1))]
   lab <- fmer_nz(input$fmer_contrast_label) %||% paste(vapply(diffs, function(n) sprintf("%s %s vs %s", n, A[[n]], B[[n]]), ""), collapse = ", ")
   if (!length(diffs)) { showNotification("A and B are the same.", type = "warning"); return() }
+  for (n in diffs) if (!cod[[n]]$type %in% c("continuous", "ordinal_numeric") &&
+                       !all(c(A[[n]], B[[n]]) %in% cod[[n]]$levels)) {
+    showNotification(sprintf("Pick the levels of %s again: the boxes still show those of an earlier model.", n), type = "warning"); return()
+  }
   values$fmer_contrasts <- c(values$fmer_contrasts %||% list(), list(list(label = lab, A = A[diffs], B = B[diffs])))
 })
 fmer_contrast_res <- reactive({
@@ -496,7 +503,12 @@ output$fmer_contrast_select_ui <- renderUI({
   cr <- fmer_contrast_res(); if (!length(cr)) return(dance_status("Add a contrast above."))
   selectInput("fmer_contrast_sel", "Contrast", stats::setNames(seq_along(cr), vapply(cr, `[[`, "", "label")))
 })
-fmer_contrast_cur <- reactive({ cr <- fmer_contrast_res(); req(length(cr)); cr[[as.integer(input$fmer_contrast_sel %||% 1)]] })
+# the selection can point past the list for a moment after a refit: wait for it
+fmer_contrast_i <- reactive({
+  n <- length(values$fmer_contrasts %||% list()); i <- suppressWarnings(as.integer(input$fmer_contrast_sel %||% 1))
+  req(n, is.finite(i), i >= 1, i <= n); i
+})
+fmer_contrast_cur <- reactive({ i <- fmer_contrast_i(); cr <- fmer_contrast_res(); req(length(cr) >= i); cr[[i]] })
 fig_contrast <- reactive({
   r <- fmer_contrast_cur(); f <- values$fmer_fit
   dance_fmer_gg_lines(dance_fmer_band_df(r$band, f$grid, r$label), f$time, fmer_gs(), f$time$label,
@@ -517,7 +529,7 @@ output$fmer_equiv_note <- renderUI({
   m <- input$fmer_equiv_margin; if (!is.finite(m %||% NA) || m <= 0) return(NULL)
   r <- fmer_contrast_cur(); f <- values$fmer_fit
   if (!identical(f$family$link, "identity")) return(dance_status("Equivalence regions are offered on the identity-link scale only."))
-  cn <- values$fmer_contrasts[[as.integer(input$fmer_contrast_sel %||% 1)]]
+  cn <- values$fmer_contrasts[[fmer_contrast_i()]]
   L <- dance_fmer_X(f, dance_fmer_newdata(f, cn$A)) - dance_fmer_X(f, dance_fmer_newdata(f, cn$B))
   eq <- dance_fmer_equivalence(f, L, m / fmer_unit_scale(f), 1 - f$spec$conf)
   k <- eq$inside; tl <- function(x) dance_fmer_time_label(x, f$time)

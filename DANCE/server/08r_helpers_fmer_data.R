@@ -315,6 +315,8 @@ dance_fmer_scenario <- function(code, values = list(), others = "mean") {
       out[[paste0("x_", dance_fmer_safe(nm))]] <- (as.numeric(v) - cc$center) / cc$scale
     } else {
       if (is.null(v)) v <- cc$ref
+      bad <- setdiff(as.character(v), cc$levels)
+      if (length(bad)) stop(sprintf("'%s' is not a level of %s (levels: %s).", bad[1], nm, paste(cc$levels, collapse = ", ")), call. = FALSE)
       M <- cc$matrix[match(as.character(v), cc$levels), , drop = FALSE]
       for (j in seq_len(ncol(M)))
         out[[paste0("x_", dance_fmer_safe(nm), "_", dance_fmer_safe(colnames(M)[j]))]] <- unname(M[, j])

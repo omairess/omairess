@@ -91,6 +91,15 @@ testServer(server, {
                     fmer_cov_kind = "model", fmer_vary = "group")
   for (o in c("fmer_coef_plot", "fmer_individual_plot", "fmer_cov_heat", "fmer_cor_heat", "fmer_vary_values_ui")) render(o, output[[o]])
   session$setInputs(fmer_vary_values = c("ctrl", "case"), fmer_pred_type = "marginal"); render("marginal trajectories", output$fmer_traj_plot)
+  # the user's crashes: inputs still holding an earlier choice for a moment, and
+  # a residual fPCA whose components stay under 90% of the variance
+  session$setInputs(fmer_pred_type = "mean", fmer_vary_values = c("Q1", "Q2")); render("trajectories with stale levels", output$fmer_traj_plot)
+  session$setInputs(fmer_contrast_sel = "3"); for (o in c("fmer_contrast_plot", "fmer_d_plot")) render(paste(o, "with a stale selection"), output[[o]])
+  session$setInputs(fmer_contrast_sel = "1", fmer_fpca_target = "cond_resid", fmer_fpca_n = 2)
+  render("residual fPCA under 90%", output$fmer_fpca_note)
+  chk(grepl("did not reach 90%", dance_fmer_fpca_text(fmer_fpca(), f)) || any(fmer_fpca()$cumulative >= .9),
+      "an fPCA under 90% of the variance is reported as such", "the fPCA text does not say 90% was not reached")
+  session$setInputs(fmer_fpca_target = "model", fmer_fpca_n = 4)
   # items
   session$setInputs(fmer_item_vars = c("item_amp", "item_null"), fmer_item_type = "numeric", fmer_item_mode = "separate",
                     fmer_item_adjust = TRUE, fmer_items_run = 1)

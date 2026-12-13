@@ -379,10 +379,14 @@ dance_fmer_fpca_text <- function(fp, fit) {
   if (is.null(fp) || !isTRUE(fp$ok)) return(character(0))
   tgt <- c(model = "the model-implied covariance of the random functions", fixed_resid = "the residual curves after the fixed effects",
            cond_resid = "the residual curves after the conditional prediction", unconditional = "the observed curves (unconditional)")[[fp$target]]
-  n <- max(1, which(fp$cumulative >= 0.9)[1] %||% length(fp$values))
-  sprintf(paste0("Eigendecomposition of %s identified %d component%s accounting for %s%% of the functional variance (first: %s%%).",
+  # the smallest number of components reaching 90%; when the computed ones do
+  # not reach it, all of them, and the text says that 90% was not reached
+  hit <- which(fp$cumulative >= 0.9)
+  n <- if (length(hit)) max(1, hit[1]) else length(fp$cumulative)
+  sprintf(paste0("Eigendecomposition of %s %s %d component%s accounting for %s%% of the functional variance (first: %s%%).",
                  " Component labels are descriptive; eigenfunction signs are arbitrary, and data-driven components are not physiological mechanisms."),
-          tgt, n, if (n > 1) "s" else "", dance_fmer_fmt(100 * fp$cumulative[n], 1), dance_fmer_fmt(100 * fp$share[1], 1))
+          tgt, if (length(hit)) "identified" else "did not reach 90% of the variance within the", n, if (n > 1) "s" else "",
+          dance_fmer_fmt(100 * fp$cumulative[n], 1), dance_fmer_fmt(100 * fp$share[1], 1))
 }
 
 dance_fmer_items_text <- function(it, fit = it$base, templates = NULL) {

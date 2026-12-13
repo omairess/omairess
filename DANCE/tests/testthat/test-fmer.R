@@ -185,3 +185,12 @@ test_that("normal draws from a semi-definite covariance have that covariance", {
   expect_equal(cov(z), V, tolerance = 0.03)
   expect_true(all(z[, 3] == 0)); expect_equal(z[, 1], z[, 2], tolerance = 1e-6)
 })
+
+test_that("an unknown level is refused by name; the fPCA text works when 90% is not reached", {
+  d <- sim(n = 20)
+  f <- e$dance_fmer_fit(d, e$dance_fmer_spec(n_sim = 200), list(list(name = "g", type = "categorical")))
+  expect_error(e$dance_fmer_trajectory(f, list(g = "zz")), "'zz' is not a level of g")
+  fp <- list(ok = TRUE, target = "fixed_resid", cumulative = c(.5, .7), share = c(.5, .2), values = c(2, 1))
+  expect_match(e$dance_fmer_fpca_text(fp, f), "did not reach 90% of the variance within the 2 components accounting for 70")
+  fp$cumulative <- c(.5, .95); expect_match(e$dance_fmer_fpca_text(fp, f), "identified 2 components accounting for 95")
+})

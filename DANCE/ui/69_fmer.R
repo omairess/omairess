@@ -4,6 +4,8 @@
 #
 # Progressive disclosure: the basic settings (data, index, predictors, random
 # structure) are always visible; everything else sits in "Advanced settings".
+# Layout: the settings box spans the page (two columns), the results box sits
+# under it at full width; both collapse.
 # The results sections are shown only when they apply to the fitted model
 # (server/71_fmer.R hides the others).
 # ==============================================================================
@@ -16,7 +18,7 @@ fmer_info <- function(...) tags$span(class = "dance-help",
 
 fmer_section <- function(title, ...) tags$details(class = "fmer-adv", tags$summary(tags$b(title)), tags$div(style = "padding:6px 0 4px 2px", ...))
 
-ui_fmer_settings <- tagList(
+ui_fmer_settings_data <- tagList(
   radioButtons("fmer_source", "Data", inline = TRUE,
                choices = c("Curves chosen at Data Import" = "curves", "A long table (one row per observation)" = "table")),
   fmer_info("Curves: the raw values of the curves selected at Data Import, at their recorded times (no prior smoothing). ",
@@ -31,7 +33,9 @@ ui_fmer_settings <- tagList(
   fluidRow(column(6, textInput("fmer_outcome_label", "Outcome name (for text)", "the outcome")),
            column(6, textInput("fmer_units", "Outcome units", ""))),
   uiOutput("fmer_predictor_ui"),
-  uiOutput("fmer_pred_settings_ui"),
+  uiOutput("fmer_pred_settings_ui"))
+
+ui_fmer_settings_model <- tagList(
   selectInput("fmer_random", "Random effects", choices = c(
     "Functional random intercept per participant (default)" = "fs",
     "FPC-basis random functions per participant (flexible covariance)" = "pcre",
@@ -100,6 +104,9 @@ ui_fmer_settings <- tagList(
   actionButton("fmer_run", "Fit the model", class = "btn-success", icon = icon("play")),
   uiOutput("fmer_run_note")
 )
+
+# Two columns: the data and predictors on the left, the model on the right.
+ui_fmer_settings <- fluidRow(column(6, ui_fmer_settings_data), column(6, ui_fmer_settings_model))
 
 fmer_tab <- function(title, value, ...) tabPanel(title, value = value, tags$div(style = "padding-top:10px", ...))
 
@@ -266,7 +273,9 @@ ui_fmer_figure_settings <- fmer_section("Figure settings (display only)",
            column(2, numericInput("fmer_g_ref", "Reference line", 0)), column(2, checkboxInput("fmer_g_intervals", "Shade supported intervals", TRUE)),
            column(2, numericInput("fmer_g_ncol", "Facet columns", 3, min = 1))))
 
+# Settings above, results below at full width; either can be collapsed (-).
 ui_fmer_panel <- tagList(
-  fluidRow(
-    box(title = "Functional mixed-effects regression: settings", status = "primary", solidHeader = TRUE, width = 4, ui_fmer_settings),
-    box(title = "Results", status = "info", solidHeader = TRUE, width = 8, ui_fmer_figure_settings, ui_fmer_results)))
+  fluidRow(box(title = "Functional mixed-effects regression: settings", status = "primary", solidHeader = TRUE, width = 12,
+               collapsible = TRUE, collapsed = FALSE, ui_fmer_settings)),
+  fluidRow(box(title = "Results", status = "info", solidHeader = TRUE, width = 12,
+               collapsible = TRUE, collapsed = FALSE, ui_fmer_figure_settings, ui_fmer_results)))
