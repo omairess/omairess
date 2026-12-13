@@ -429,7 +429,10 @@ dance_fmer_check <- function(d, spec, code) {
     X <- as.matrix(d[!duplicated(d$.id), cols, drop = FALSE])
     if (all(apply(X, 2, stats::sd) > 0)) {
       R <- suppressWarnings(stats::cor(X, use = "pairwise.complete.obs"))
-      hi <- which(abs(R) > 0.8 & upper.tri(R), arr.ind = TRUE)
+      same <- which(abs(R) > 0.9999 & upper.tri(R), arr.ind = TRUE)
+      if (nrow(same)) err <- c(err, sprintf(paste("These predictor columns carry the same information, so their effects cannot be told apart: %s.",
+                                                  "Keep one of them."), paste(sprintf("%s and %s", cols[same[, 1]], cols[same[, 2]]), collapse = "; ")))
+      hi <- which(abs(R) > 0.8 & abs(R) <= 0.9999 & upper.tri(R), arr.ind = TRUE)
       if (nrow(hi)) wrn <- c(wrn, sprintf("Strongly correlated predictors (|r| > .8): %s. Their coefficient functions are each adjusted for the other and are unstable.",
                                           paste(sprintf("%s / %s (%.2f)", cols[hi[, 1]], cols[hi[, 2]], R[hi]), collapse = "; ")))
     }

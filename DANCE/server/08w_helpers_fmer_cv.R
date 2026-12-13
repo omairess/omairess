@@ -109,6 +109,10 @@ dance_fmer_folds <- function(d, scheme = "participant", k = 5, repeats = 1, seed
 }
 
 dance_fmer_cv <- function(d, models, scheme = "participant", k = 5, repeats = 1, seed = 1, progress = NULL) {
+  # the same participants for every model: complete on every model's predictors
+  tinfo <- attr(d, "fmer_time")
+  d <- dance_fmer_complete(d, unique(unlist(lapply(models, function(m) vapply(m$predictors, `[[`, "", "name")))))$data
+  attr(d, "fmer_time") <- tinfo
   folds <- dance_fmer_folds(d, scheme, k, repeats, seed)
   known <- scheme %in% c("within", "curve")
   fold_rows <- list(); failures <- character(0)

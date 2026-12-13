@@ -36,6 +36,7 @@ Y <- t(sapply(seq_len(n), function(i) round(40 + (8 + 1.5 * item_amp[i]) * cos(2
               (grp[i] == "case") * truth_diff(el) + rnorm(1, 0, 4) + rnorm(24, 0, 1.5), 2)))
 d0 <- data.frame(ID = sprintf("P%02d", 1:n), group = grp, age = age, item_amp = item_amp, item_null = item_null, Y)
 names(d0)[-(1:5)] <- sprintf("%02d:00", clock)
+d0$age[c(5, 40)] <- NA                               # two participants without an age: left out, with a note
 csv <- tempfile(fileext = ".csv"); write.csv(d0, csv, row.names = FALSE)
 
 server <- function(input, output, session) for (f in server_files) dance_source(f, envir = environment())
@@ -51,6 +52,10 @@ testServer(server, {
   f <- values$fmer_fit
   chk(isTRUE(f$ok), sprintf("the model is fitted (%s, %.1f s)", f$engine, f$seconds %||% NA), paste("not fitted:", f$message))
   if (!isTRUE(f$ok)) quit(status = 1)
+  chk(setequal(f$excluded, c("P05", "P40")) && any(grepl("2 participant\\(s\\) left out .*age: 2.*58 analysed", f$warnings)),
+      "participants with a missing age are left out and reported", "missing predictor values are not handled as stated")
+  chk(any(grepl("2 participant\\(s\\) with a missing predictor value were excluded", unlist(dance_fmer_methods_text(f, f$outputs, "sleepiness", "points")))),
+      "the report states the exclusion", "the report does not state the exclusion")
   cf <- f$outputs$coef$x_group_case
   truth <- truth_diff(f$grid - min(f$grid))
   chk(max(abs(cf$band$est - truth)) < 2 && mean(cf$band$slo <= truth & cf$band$shi >= truth) == 1,
@@ -209,6 +214,7 @@ if (exists("app_code") && !is.null(app_code)) {
   ok <- tryCatch({ eval(parse(text = app_code), envir = env); TRUE }, error = function(e) { cat("   script error:", conditionMessage(e), "\n"); FALSE })
   sf <- if (ok) env$fmer_fit else NULL
   chk(ok && isTRUE(sf$ok), "the script runs and fits the model", "the script failed")
+  chk(ok && setequal(sf$excluded, c("P05", "P40")), "the script leaves out the same participants", "the script's exclusions differ")
   if (ok && isTRUE(sf$ok)) {
     chk(isTRUE(all.equal(stats::coef(sf$model), stats::coef(app_fit$model), tolerance = 1e-6)), "the script's coefficients equal the app's", "coefficients differ")
     chk(isTRUE(all.equal(env$fmer_outputs$tests[, c("statistic", "p", "p_adj")], app_fit$outputs$tests[, c("statistic", "p", "p_adj")], tolerance = 1e-6)),

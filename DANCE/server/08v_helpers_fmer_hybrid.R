@@ -53,6 +53,8 @@ dance_fmer_hybrid_par <- function(t, hs, coded = list()) {
 dance_fmer_hybrid_fit <- function(d, spec, predictors = list(), hs = dance_fmer_hybrid_spec()) {
   tinfo <- attr(d, "fmer_time")
   hs$.predictors <- predictors
+  cc <- dance_fmer_complete(d, vapply(predictors, `[[`, "", "name"))
+  d <- cc$data; attr(d, "fmer_time") <- tinfo
   for (f in c(".id", ".curve", ".cluster", ".scenario")) if (f %in% names(d)) d[[f]] <- droplevels(factor(d[[f]]))
   code <- dance_fmer_code(d, predictors)
   dd <- code$data; attr(dd, "fmer_time") <- tinfo
@@ -98,6 +100,7 @@ dance_fmer_hybrid_fit <- function(d, spec, predictors = list(), hs = dance_fmer_
   }
   if (!isTRUE(fit$ok)) return(fit)
   fit$hspec <- hs
+  fit$warnings <- unique(c(cc$note, fit$warnings)); fit$excluded <- cc$excluded
   if (exists("at_edge") && isTRUE(at_edge)) fit$warnings <- c(fit$warnings, "The profiled saturation time constant is at the edge of its grid: the trend is not determined by these data.")
   fit
 }

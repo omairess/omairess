@@ -166,3 +166,22 @@ test_that("non-Gaussian families give link-scale coefficients, response-scale co
   g2 <- e$dance_fmer_fit(d, e$dance_fmer_spec(family = "gaulss"))
   expect_false(g2$ok); expect_match(g2$message, "not available yet")
 })
+
+test_that("participants with a missing or blank predictor are left out with a note; duplicated predictors are refused", {
+  d <- sim(n = 24)
+  d$g[d$.id %in% c("P01", "P02")] <- NA; d$g[d$.id == "P03"] <- " "
+  f <- e$dance_fmer_fit(d, e$dance_fmer_spec(n_sim = 200), list(list(name = "g", type = "categorical")))
+  expect_true(f$ok)
+  expect_setequal(f$excluded, c("P01", "P02", "P03"))
+  expect_true(any(grepl("3 participant\\(s\\) left out .*g: 3.*21 analysed", f$warnings)))
+  d2 <- sim(n = 24); d2$x2 <- 2 * d2$x + 1
+  r <- e$dance_fmer_fit(d2, e$dance_fmer_spec(), list(list(name = "x", type = "continuous"), list(name = "x2", type = "continuous")))
+  expect_false(r$ok); expect_match(r$message, "same information")
+})
+
+test_that("normal draws from a semi-definite covariance have that covariance", {
+  set.seed(2); V <- matrix(c(1, 1, 0, 1, 1, 0, 0, 0, 0), 3)
+  z <- e$dance_fmer_rmvn(20000, V)
+  expect_equal(cov(z), V, tolerance = 0.03)
+  expect_true(all(z[, 3] == 0)); expect_equal(z[, 1], z[, 2], tolerance = 1e-6)
+})

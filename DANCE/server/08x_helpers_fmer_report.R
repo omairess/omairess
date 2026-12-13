@@ -31,7 +31,7 @@ dance_fmer_contrast <- function(fit, A, B, label = NULL, scale = "response", oth
     b <- dance_fmer_band(fit, XA - XB)[[1]]
   } else {
     th <- stats::coef(fit$model); used <- which(colSums(abs(XA) + abs(XB)) > 0)
-    dr <- dance_with_seed(fit$spec$seed, mgcv::rmvn(fit$spec$n_sim, th[used], fit$V[used, used, drop = FALSE]))
+    dr <- dance_with_seed(fit$spec$seed, sweep(dance_fmer_rmvn(fit$spec$n_sim, fit$V[used, used, drop = FALSE]), 2, th[used], "+"))
     inv <- fit$family$linkinv
     est <- inv(drop(XA[, used] %*% th[used])) - inv(drop(XB[, used] %*% th[used]))
     S <- inv(XA[, used] %*% t(dr)) - inv(XB[, used] %*% t(dr))
@@ -266,10 +266,11 @@ dance_fmer_methods_text <- function(fit, o = NULL, outcome = "the outcome", unit
   p1 <- sprintf(paste0("Functional mixed-effects regression (functional additive mixed model; Scheipl, Staicu, & Greven, 2015) was used to model %s",
                        " as a function of the functional index (%s)%s. The data comprised %d observations of %d curves from %d participants",
                        " (median %g observations per curve, %d distinct index values); observations were analysed at their recorded index values",
-                       " without prior smoothing%s."),
+                       " without prior smoothing%s.%s"),
                 outcome, tolower(fit$time$label %||% "t"), if (length(preds)) paste0(" and ", dance_fmer_list(preds)) else "",
                 s$n_obs, s$n_curves, s$n_participants, s$obs_per_curve[2], s$n_unique_t,
-                if (!isTRUE(s$equally_spaced)) "; the index values were unequally spaced and were used as such" else "")
+                if (!isTRUE(s$equally_spaced)) "; the index values were unequally spaced and were used as such" else "",
+                if (length(fit$excluded)) sprintf(" %d participant(s) with a missing predictor value were excluded (complete-case analysis; no imputation).", length(fit$excluded)) else "")
   p2 <- sprintf(paste0("The population-average trajectory%s were represented with %s (maximum basis dimensions %d for the mean function and %d for each",
                        " coefficient function; the effective degrees of freedom are estimated and are smaller). %s%s"),
                 if (nrow(tt)) " and the time-varying coefficient functions" else "", basis, sp$k_mean, sp$k_fixed,
@@ -552,7 +553,8 @@ dance_fmer_spec_table <- function(fit, extra = list()) {
     "Outcome" = extra$outcome %||% "y",
     "Functional index" = fit$time$label %||% "",
     "Distribution and link" = sprintf("%s, %s link", fit$family$family, fit$family$link),
-    "Participants / curves / observations" = sprintf("%d / %d / %d", s$n_participants, s$n_curves, s$n_obs),
+    "Participants / curves / observations" = sprintf("%d / %d / %d%s", s$n_participants, s$n_curves, s$n_obs,
+                                                     if (length(fit$excluded)) sprintf(" (%d excluded for a missing predictor value)", length(fit$excluded)) else ""),
     "Functional domain" = sprintf("%s to %s (%d distinct index values%s)", dance_fmer_time_label(s$domain[1], fit$time), dance_fmer_time_label(s$domain[2], fit$time),
                                   s$n_unique_t, if (isTRUE(s$equally_spaced)) ", equally spaced" else ", unequally spaced"),
     "Fixed-effect terms" = if (nrow(tt)) paste(sprintf("%s [%s]", tt$label, tt$effect), collapse = "; ") else "mean function only",

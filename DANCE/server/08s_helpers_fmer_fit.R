@@ -133,6 +133,10 @@ dance_with_seed <- function(seed, expr) {
 dance_fmer_fit <- function(d, spec, predictors = list(), interactions = list(), code = NULL) {
   t0 <- proc.time()[["elapsed"]]
   tinfo <- attr(d, "fmer_time")
+  # participants with a missing predictor value are left out, and said so
+  # (never dropped silently by the engine)
+  cc <- dance_fmer_complete(d, vapply(predictors, `[[`, "", "name"))
+  d <- cc$data; attr(d, "fmer_time") <- tinfo
   for (f in c(".id", ".curve", ".cluster", ".scenario")) if (f %in% names(d)) d[[f]] <- droplevels(factor(d[[f]]))
   if (is.null(code)) code <- dance_fmer_code(d, predictors, interactions)
   d <- code$data
@@ -220,7 +224,13 @@ dance_fmer_fit <- function(d, spec, predictors = list(), interactions = list(), 
               summary = dance_fmer_data_summary(d), warnings = unique(c(chk$warnings, wrn)),
               seconds = proc.time()[["elapsed"]] - t0,
               versions = c(R = as.character(getRversion()), mgcv = as.character(utils::packageVersion("mgcv"))))
-  fit$warnings <- unique(c(fit$warnings, dance_fmer_status_warnings(fit)))
+  nonest <- names(stats::coef(m))[fixed & diag(V) <= 0]
+  if (length(nonest))
+    return(list(ok = FALSE, spec = spec, code = code, formula = form, warnings = c(cc$note, chk$warnings, wrn),
+                message = sprintf(paste("The data cannot determine part of this model (%s): usually two predictors that coincide,",
+                                        "or a category with too few participants. Remove or merge them and fit again."), paste(nonest, collapse = ", "))))
+  fit$warnings <- unique(c(cc$note, fit$warnings, dance_fmer_status_warnings(fit)))
+  fit$excluded <- cc$excluded
   fit
 }
 
@@ -229,6 +239,9 @@ dance_fmer_status_warnings <- function(fit) {
   m <- fit$model; w <- character(0)
   r <- m$rank %||% NA; p <- length(stats::coef(m))
   if (is.finite(r) && r < p) w <- c(w, sprintf("The model matrix is rank deficient (rank %d of %d coefficients): some terms are not identifiable from these data.", r, p))
+  nonest <- names(stats::coef(m))[fit$fixed & diag(fit$V) <= 0]
+  if (length(nonest)) w <- c(w, sprintf("Not estimable from these data (held at zero by the engine): %s. Usually a predictor category that coincides with another one, or with no participants left.",
+                                        paste(nonest, collapse = ", ")))
   Vf <- fit$V[fit$fixed, fit$fixed, drop = FALSE]
   ev <- tryCatch(min(eigen(Vf, symmetric = TRUE, only.values = TRUE)$values), error = function(e) NA)
   if (is.finite(ev) && ev <= 0) w <- c(w, "The covariance of the fixed effects is not positive definite.")
@@ -293,7 +306,7 @@ dance_fmer_band <- function(fit, Ls, level = fit$spec$conf %||% 0.95, n_sim = fi
   used <- which(Reduce(`|`, lapply(Ls, function(L) colSums(abs(L)) > 0)))
   if (!length(used)) used <- 1L
   Vs <- fit$V[used, used, drop = FALSE]
-  draws <- dance_with_seed(seed, mgcv::rmvn(n_sim, rep(0, length(used)), Vs))
+  draws <- dance_with_seed(seed, dance_fmer_rmvn(n_sim, Vs))
   if (!is.matrix(draws)) draws <- matrix(draws, ncol = length(used))
   z <- stats::qnorm(1 - (1 - level) / 2)
   res <- lapply(Ls, function(L) {
@@ -405,9 +418,12 @@ dance_fmer_tests <- function(fit, adjust = fit$spec$adjust %||% "holm") {
       } else if (length(cols) > 1) {
         ix <- match(cols, names(stats::coef(m)))         # V may carry no dimnames
         b <- stats::coef(m)[ix]; Vb <- fit$V[ix, ix]
-        x2 <- drop(t(b) %*% solve(Vb, b))
+        # generalized inverse on the estimable directions (a coefficient the
+        # data cannot determine has zero variance and is left out of the df)
+        e <- eigen(Vb, symmetric = TRUE); keep <- e$values > 1e-10 * max(e$values)
+        x2 <- sum((drop(crossprod(e$vectors[, keep, drop = FALSE], b)))^2 / e$values[keep])
         add(predictor = pred, component = "constant part", test = "Wald chi-square", statistic = x2,
-            edf = length(cols), ref_df = NA_real_, p = stats::pchisq(x2, length(cols), lower.tail = FALSE))
+            edf = sum(keep), ref_df = NA_real_, p = stats::pchisq(x2, sum(keep), lower.tail = FALSE))
       }
       for (j in seq_len(nrow(lin))) if (lin$effect[j] == "tv_linear") {
         lab <- paste0("s(.t):", lin$col[j])
@@ -592,4 +608,36 @@ dance_fmer_complexity <- function(d, spec, n_terms = 0) {
   list(coefficients = p,
        warning = if (p > 2500) sprintf(paste("About %d coefficients: the fit may take several minutes (its cost grows with the cube of this number).",
                                              "A smaller random-function basis, FPC random effects with fewer components, or a scalar random intercept is faster."), round(p)) else NULL)
+}
+
+# Normal draws with covariance V, valid also when V is only positive
+# semi-definite (a coefficient with zero variance gets zero draws).
+dance_fmer_rmvn <- function(n, V) {
+  e <- eigen(V, symmetric = TRUE)
+  R <- e$vectors %*% diag(sqrt(pmax(e$values, 0)), nrow = length(e$values))
+  matrix(stats::rnorm(n * ncol(V)), n) %*% t(R)
+}
+
+# Complete cases on the predictors: blank cells are missing; participants with
+# a missing predictor value are left out, with a note saying how many.
+dance_fmer_complete <- function(d, names) {
+  names <- intersect(names, names(d))
+  if (!length(names)) return(list(data = d, note = NULL, excluded = character(0)))
+  miss <- rep(FALSE, nrow(d))
+  for (nm in names) {
+    v <- d[[nm]]
+    if (is.character(v) || is.factor(v)) {
+      blank <- !is.na(v) & !nzchar(trimws(as.character(v)))
+      if (any(blank)) { v[blank] <- NA; d[[nm]] <- if (is.factor(v)) droplevels(v) else v }
+    }
+    miss <- miss | is.na(d[[nm]])
+  }
+  if (!any(miss)) return(list(data = d, note = NULL, excluded = character(0)))
+  bad <- unique(as.character(d$.id[miss]))
+  out <- d[!as.character(d$.id) %in% bad, , drop = FALSE]
+  by_var <- vapply(names, function(nm) length(unique(as.character(d$.id[is.na(d[[nm]])]))), 0)
+  list(data = out, excluded = bad,
+       note = sprintf("%d participant(s) left out for a missing predictor value (%s); %d analysed.",
+                      length(bad), paste(sprintf("%s: %d", names[by_var > 0], by_var[by_var > 0]), collapse = ", "),
+                      length(unique(as.character(out$.id)))))
 }

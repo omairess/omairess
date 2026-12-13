@@ -2279,6 +2279,24 @@ exported script no longer writes its smoothing and visualization sections
 when no curves are selected; before, they referred to a missing matrix.
 
 **Tests.**
+- **Missing predictor values** (`dance_fmer_complete`): blank cells count as
+  missing. A participant with a missing value on any predictor in the model
+  is left out of the fit (and of every cross-validation fold and the hybrid
+  fit). The note gives the count per predictor and the number analysed.
+  Nothing is imputed.
+- **Non-estimable models are refused:**
+  - predictor columns that are exact copies (|r| > 0.9999) are refused
+    before the fit;
+  - after the fit, a fixed coefficient with zero posterior variance (the
+    data cannot determine it) makes the run return the reason instead of
+    results.
+- **Draws for simultaneous bands** (`dance_fmer_rmvn`): normal draws with
+  covariance V are made as Z · (E·diag(√max(λ,0)))ᵀ from the eigendecomposition
+  V = E diag(λ) Eᵀ. This is valid when V is only positive semi-definite;
+  a Cholesky factor is not.
+  - The joint Wald test of the constant parts uses the eigen generalized
+    inverse of its covariance, with df equal to the rank.
+  - Test: the sample covariance of 20 000 draws equals V for a singular V.
 - `tests/testthat/test-fmer.R` covers the rules above.
 - `tests/fmer_app_test.R` runs FMER through the app:
   - recovery of a known difference, the null covariate, the supported
