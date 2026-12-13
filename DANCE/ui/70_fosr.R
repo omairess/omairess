@@ -7,6 +7,15 @@
 # ==========================================================================
 ui_tab_fosr <- tabItem(
         tabName = "fosr",
+        # The analysis mode (FMER: ui/69_fmer.R, server/71_fmer.R). The standard
+        # FoSR below is unchanged and is what "Standard" shows.
+        fluidRow(column(12, div(class = "fmer-mode",
+          radioButtons("fosr_mode", "Analysis", inline = TRUE,
+                       choices = c("Standard function-on-scalar regression" = "standard",
+                                   "Functional mixed-effects regression" = "fmer",
+                                   "Hybrid parametric-functional regression" = "hybrid"))))),
+        conditionalPanel("input.fosr_mode != 'standard'", ui_fmer_panel),
+        conditionalPanel("input.fosr_mode == 'standard'",
         fluidRow(
           box(
             title = "FoSR Settings (Response: Curve)", status = "primary", solidHeader = TRUE, width = 4,
@@ -76,3 +85,4 @@ ui_tab_fosr <- tabItem(
           )
         )
       )
+)

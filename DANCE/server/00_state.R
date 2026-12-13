@@ -98,6 +98,15 @@ values <- reactiveValues(
 
   # ---- C: functional / circadian regression (from CIRCAREG) ----------------
   reg_model             = NULL,   # function-on-scalar
+  fmer_fit              = NULL,   # functional mixed-effects regression (server/71_fmer.R)
+  fmer_settings         = NULL,
+  fmer_contrasts        = NULL,
+  fmer_items            = NULL,
+  fmer_cv               = NULL,
+  fmer_insample         = NULL,
+  fmer_sens             = NULL,
+  fmer_infl             = NULL,
+  fmer_boot             = NULL,
   harmonic_model        = NULL,   # cosinor
   dlmo_results          = NULL,   # dim-light melatonin onset (server/76_dlmo.R)
   mixed_results         = NULL,   # mixed (between x within) model
@@ -151,6 +160,8 @@ dance_reset_analyses <- function(values, keep_smoothing = FALSE) {
   values$clustering_results <- NULL
   values$cluster_optimization <- NULL
   values$reg_model <- NULL
+  for (nm in c("fmer_fit", "fmer_settings", "fmer_contrasts", "fmer_items", "fmer_cv", "fmer_insample",
+               "fmer_sens", "fmer_infl", "fmer_boot")) values[[nm]] <- NULL
   values$harmonic_model <- NULL
   # P18.1, found by the structural guard rather than by the review: these are
   # analysis results too, and pca_anova is a third one the report reads.

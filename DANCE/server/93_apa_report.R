@@ -1679,6 +1679,23 @@ dance_apa_report <- function(values, input, title = NULL) {
     blank()
   }
 
+  fm <- values$fmer_fit
+  if (isTRUE(fm$ok) && !is.null(values$fmer_settings)) {
+    any_result <- TRUE
+    st <- values$fmer_settings
+    h(3, if (!is.null(fm$hybrid) || !is.null(fm$two_stage)) "Hybrid parametric-functional regression" else "Functional mixed-effects regression")
+    o <- fm$outputs
+    o$contrasts <- lapply(values$fmer_contrasts %||% list(), function(cn) dance_fmer_contrast(fm, cn$A, cn$B, cn$label))
+    rep <- dance_fmer_report(fm, o, "integrated", st$outcome, st$units,
+                             items = if (isTRUE(values$fmer_items$ok)) values$fmer_items,
+                             cv = if (isTRUE(values$fmer_cv$ok)) values$fmer_cv)
+    for (ln in sub("^## ", "#### ", rep)) add(ln)
+    add("*What these numbers do not establish.* Coefficient functions are conditional associations, ",
+        "not effects of an intervention; random-effect variances describe the model's covariance ",
+        "structure, not mechanisms; and regions where a band includes zero are not evidence of equivalence.")
+    blank()
+  }
+
   if (!any_result) {
     add("No analysis had been run when this report was generated. Run an ",
         "analysis and regenerate it.")

@@ -786,6 +786,9 @@
     }
 
     # ---- SECTION 3: SMOOTHING ----
+    # Only with curves selected at Data Import (an FMER model of a long table
+    # has none, and the steps below all start from the curve matrix).
+    if (!is.null(values$data)) {
     add("# -----------------------------------------------------------------------------")
     add("# 3. SMOOTHING / FUNCTIONAL DATA OBJECT CREATION")
     add("# -----------------------------------------------------------------------------")
@@ -885,6 +888,7 @@
       add("smooth_curves <- t(smooth_curves)  # Back to subjects x time format")
       add("")
     }
+    }   # curves selected
 
     # ---- SECTION 4: TIME WARPING ----
     if(!is.null(values$warping_results)) {
@@ -1366,6 +1370,7 @@
     }
 
     # ---- SECTION 9: VISUALIZATION ----
+    if (!is.null(values$data)) {        # curves selected at Data Import
     add("# -----------------------------------------------------------------------------")
     add("# 9. VISUALIZATION CODE")
     add("# -----------------------------------------------------------------------------")
@@ -1393,6 +1398,7 @@
       add("  labs(title = 'Functional Data by Group', x = 'Time', y = 'Value')")
       add("")
     }
+    }   # curves selected
 
     # ---- SECTION 10: HARMONIC (COSINOR) REGRESSION ----
     # The script reruns the analysis the app ran, whichever approach that was.
@@ -1904,6 +1910,88 @@
       add("  if (!is.null(cp$pa_test) && isTRUE(cp$pa_test$ok)) print(cp$pa_test$tests)")
       add("}")
       add("print(dance_dlmo_agreement(dlmo_tab))")
+      add("")
+    }
+
+    # ---- SECTION 14: FUNCTIONAL MIXED-EFFECTS REGRESSION ----
+    # The app's own functions (server/08r-08y), emitted by emit_kernel(); every
+    # setting and data vector written as a value. The script refits the same
+    # model, recomputes the same outputs (same seed), and reruns the item
+    # analyses and the cross-validation that were run in the app.
+    fm <- values$fmer_fit; fs <- values$fmer_settings
+    if (isTRUE(fm$ok) && !is.null(fs)) {
+      add("# -----------------------------------------------------------------------------")
+      add("# 14. FUNCTIONAL MIXED-EFFECTS REGRESSION", if (!is.null(fs$hybrid)) " (HYBRID PARAMETRIC-FUNCTIONAL)" else "")
+      add("# -----------------------------------------------------------------------------")
+      for (ln in paste(dance_fmer_spec_table(fm, list(outcome = fs$outcome))$Item, dance_fmer_spec_table(fm, list(outcome = fs$outcome))$Value, sep = ": "))
+        add("#   ", gsub("\n", " ", ln))
+      add("library(mgcv)")
+      add("")
+      emit_kernel("dance_fmer_fit"); emit_kernel("dance_fmer_outputs"); emit_kernel("dance_fmer_report")
+      emit_kernel("dance_fmer_long_wide"); emit_kernel("dance_fmer_long_table"); emit_kernel("dance_fmer_time")
+      emit_kernel("dance_fmer_parse_windows")
+      if (!is.null(fs$hybrid)) emit_kernel("dance_fmer_hybrid_fit")
+      it <- values$fmer_items; cvr <- values$fmer_cv
+      if (isTRUE(it$ok)) emit_kernel("dance_fmer_items")
+      if (isTRUE(cvr$ok)) emit_kernel("dance_fmer_cv")
+      ds <- fs$data
+      cols <- unique(c(ds$predictors_raw, ds$scenario, ds$cluster, if (isTRUE(it$ok)) it$settings$items))
+      if (identical(ds$source, "table")) {
+        df <- values$raw_df
+        use <- unique(c(ds$tbl$outcome, ds$tbl$time, ds$tbl$id, ds$tbl$curve, ds$tbl$cluster, cols))
+        add("# the long table (one row per observation), the columns used")
+        add("fmer_table <- data.frame(", paste(sprintf("`%s` = %s", use, vapply(use, function(u) dance_export_vec(df[[u]]), "")), collapse = ",\n  "),
+            ", check.names = FALSE, stringsAsFactors = FALSE)")
+        add("fmer_long <- dance_fmer_long_table(fmer_table, ", deparse(ds$tbl$outcome), ", ", deparse(ds$tbl$time), ", ", deparse(ds$tbl$id), ", ",
+            deparse(ds$tbl$curve), ", ", deparse(ds$tbl$cluster), ", predictors = ", dance_export_vec(cols), ")")
+        add("fmer_clock <- isTRUE(attr(fmer_long, 'clock_text'))")
+      } else {
+        tm <- dance_fmer_times(values$time_clock, values$time_numeric, ncol(values$data))
+        cv <- values$covariates
+        add("# the curves (raw_data, above) at their recorded times; no smoothing")
+        add("fmer_times <- ", dance_export_vec(tm$times), if (tm$clock) "   # clock hours, unwrapped across midnight" else "")
+        add("fmer_ids <- ", dance_export_vec(as.character(values$subject_ids %||% rownames(values$data) %||% seq_len(nrow(values$data)))))
+        use <- intersect(cols, names(cv %||% data.frame()))
+        add("fmer_cov <- ", if (length(use)) paste0("data.frame(", paste(sprintf("`%s` = %s", use, vapply(use, function(u) dance_export_vec(cv[[u]]), "")), collapse = ",\n  "),
+                                                   ", check.names = FALSE, stringsAsFactors = FALSE)") else "NULL")
+        add("fmer_long <- dance_fmer_long_wide(raw_data, fmer_times, fmer_ids, fmer_cov)")
+        if (!is.null(ds$scenario)) { add("fmer_long$.scenario <- factor(fmer_long[[", deparse(ds$scenario), "]])")
+                                     add("fmer_long$.curve <- factor(paste(fmer_long$.id, fmer_long$.scenario, sep = '|'))") }
+        if (!is.null(ds$cluster)) add("fmer_long$.cluster <- factor(fmer_long[[", deparse(ds$cluster), "]])")
+        add("fmer_clock <- ", tm$clock)
+      }
+      add("fmer_long <- dance_fmer_time(fmer_long, ", deparse(ds$time_type), ", origin = ",
+          if (is.null(ds$origin)) "NULL" else paste0("dance_fmer_parse_time(", deparse(ds$origin), ")"), ", period = ", format(ds$period), ", clock = fmer_clock)")
+      add("fmer_spec <- ", paste(deparse(fs$spec, width.cutoff = 500), collapse = "\n"))
+      add("fmer_predictors <- ", paste(deparse(fs$predictors, width.cutoff = 500), collapse = "\n"))
+      if (!is.null(fs$hybrid)) {
+        hs <- fs$hybrid; hs$.predictors <- NULL
+        add("fmer_hybrid <- ", paste(deparse(hs, width.cutoff = 500), collapse = "\n"))
+        add("fmer_fit <- dance_fmer_hybrid_fit(fmer_long, fmer_spec, fmer_predictors, fmer_hybrid)")
+      } else {
+        add("fmer_interactions <- ", paste(deparse(fs$interactions, width.cutoff = 500), collapse = "\n"))
+        add("fmer_fit <- dance_fmer_fit(fmer_long, fmer_spec, fmer_predictors, fmer_interactions)")
+      }
+      add("if (!isTRUE(fmer_fit$ok)) stop(fmer_fit$message)")
+      add("cat(fmer_fit$formula, '\\n')")
+      add("fmer_contrasts <- ", paste(deparse(values$fmer_contrasts %||% list(), width.cutoff = 500), collapse = "\n"))
+      add("fmer_windows <- dance_fmer_parse_windows(", deparse(input$fmer_windows %||% ""), ", fmer_fit$time, ", deparse(input$fmer_windows_source %||% "user-defined"), ")")
+      add("fmer_outputs <- dance_fmer_outputs(fmer_fit, fmer_contrasts, fmer_windows, sd_type = ", deparse(input$fmer_sd_type %||% "conditional"), ")")
+      add("print(fmer_outputs$tests)")
+      add("if (!is.null(fmer_outputs$decomposition)) print(summary(fmer_outputs$decomposition$icc))")
+      if (isTRUE(it$ok)) {
+        st <- it$settings
+        add("fmer_items <- dance_fmer_items(fmer_long, ", dance_export_vec(st$items), ", fmer_spec, ", paste(deparse(st$base, width.cutoff = 500), collapse = " "),
+            ", ", deparse(st$item_type), ", ", deparse(st$mode), ", ", paste(deparse(st$reverse, width.cutoff = 500), collapse = " "), ")")
+        add("print(fmer_items$table)")
+      }
+      if (isTRUE(cvr$ok)) {
+        add("fmer_models <- ", paste(deparse(cvr$models, width.cutoff = 500), collapse = "\n"))
+        add("fmer_cv <- dance_fmer_cv(fmer_long, fmer_models, ", deparse(cvr$scheme), ", ", cvr$k, ", ", cvr$repeats, ", ", cvr$seed, ")")
+        add("print(fmer_cv$summary)")
+      }
+      add("cat(dance_fmer_report(fmer_fit, fmer_outputs, 'integrated', ", deparse(fs$outcome), ", ", deparse(fs$units),
+          if (isTRUE(it$ok)) ", items = fmer_items" else "", if (isTRUE(cvr$ok)) ", cv = fmer_cv" else "", "), sep = '\\n')")
       add("")
     }
 

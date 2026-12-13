@@ -59,6 +59,8 @@ optional_packages <- c(
   reticulate   = "DCF (density-core-finding) clustering via Python",
   minpack.lm   = "robust exponential-saturation cosinor fits",
   effectsize   = "effect sizes (partial eta-squared, Cohen's d, Cramér's V) with their intervals and size words",
+  writexl      = "XLSX export of the functional mixed-model tables",
+  zip          = "zip archives of exported tables and figures (needed on Windows)",
   # The mixed-design tab. mgcv is already required (the FoSR GAM branch needs
   # it), so only lme4 is added here -- and it is optional for the same reason
   # as the rest: a missing lme4 must cost you the mixed cosinor, not the app.
