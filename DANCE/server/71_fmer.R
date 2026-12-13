@@ -49,9 +49,32 @@ output$fmer_predictor_ui <- renderUI({
   sel <- isolate(input$fmer_predictors)
   tagList(
     selectizeInput("fmer_predictors", "Predictors", choices = cand, selected = intersect(sel, cand), multiple = TRUE),
-    if (identical(input$fmer_source, "curves"))
-      fluidRow(column(6, selectInput("fmer_scenario_var", "Scenario / condition (curves)", c("(none)" = "", cand), selected = isolate(input$fmer_scenario_var))),
-               column(6, selectInput("fmer_cluster_var", "Cluster (higher level)", c("(none)" = "", cand), selected = isolate(input$fmer_cluster_var)))))
+    dance_help("The variables whose association with the trajectory you want to estimate: e.g. age group, sex, a questionnaire score. ",
+               "Each gets a coefficient function (how the trajectory differs with it across the index)."))
+})
+
+# The design variables, only when the chosen random-effects structure uses
+# them: a SCENARIO (condition, day, session) varies within participants, each
+# participant contributing one curve per scenario; a CLUSTER (centre, school)
+# groups participants. Neither is a predictor.
+fmer_needs_scenario <- function(r) r %in% c("fs_curve", "fs_curve_only", "fs_crossed")
+output$fmer_design_ui <- renderUI({
+  r <- input$fmer_random %||% "fs"
+  if (!identical(input$fmer_source, "curves")) {
+    if (fmer_needs_scenario(r) && is.null(fmer_nz(input$fmer_tbl_curve)))
+      return(tags$div(class = "alert alert-warning", "This random-effects structure needs the curve / scenario column (above)."))
+    if (r == "fs_cluster" && is.null(fmer_nz(input$fmer_tbl_cluster)))
+      return(tags$div(class = "alert alert-warning", "This random-effects structure needs the cluster column (above)."))
+    return(NULL)
+  }
+  cand <- names(values$covariates %||% data.frame())
+  tagList(
+    if (fmer_needs_scenario(r)) tagList(
+      selectInput("fmer_scenario_var", "Scenario / condition / day", c("(choose)" = "", cand), selected = isolate(input$fmer_scenario_var)),
+      dance_help("The variable that tells a participant's curves apart (condition, day, session). It must CHANGE within participants: each participant contributes one curve per scenario. A participant characteristic (age group, a questionnaire category) is a predictor, not a scenario.")),
+    if (r == "fs_cluster") tagList(
+      selectInput("fmer_cluster_var", "Cluster", c("(choose)" = "", cand), selected = isolate(input$fmer_cluster_var)),
+      dance_help("A grouping of participants (study centre, school, family), with enough clusters (5 or more) to estimate their variance. A characteristic with a few categories, such as sex, is a predictor, not a cluster.")))
 })
 
 fmer_raw_column <- function(nm) {
@@ -89,9 +112,20 @@ output$fmer_pred_settings_ui <- renderUI({
 })
 
 output$fmer_slopes_ui <- renderUI({
+  # only numeric predictors that change WITHIN participants can have a
+  # participant-specific slope; anything else is not identifiable
   pr <- input$fmer_predictors; if (!length(pr)) return(NULL)
-  tagList(selectizeInput("fmer_re_slopes", "Scalar random slopes (predictors varying within participants)", choices = pr, multiple = TRUE),
-          selectizeInput("fmer_fs_slopes", "Functional random slopes", choices = pr, multiple = TRUE))
+  ids <- if (identical(input$fmer_source, "table")) values$raw_df[[input$fmer_tbl_id %||% ""]] else values$subject_ids
+  ok <- pr[vapply(pr, function(p) {
+    x <- fmer_raw_column(p)
+    if (!is.numeric(x) || is.null(ids) || length(ids) != length(x)) return(FALSE)
+    any(tapply(x, ids, function(v) length(unique(stats::na.omit(v))) > 1), na.rm = TRUE)
+  }, logical(1))]
+  if (!length(ok)) return(NULL)
+  tags$details(tags$summary(tags$b("Random slopes (optional)")),
+    selectizeInput("fmer_re_slopes", "Scalar random slopes", choices = ok, multiple = TRUE),
+    selectizeInput("fmer_fs_slopes", "Functional random slopes", choices = ok, multiple = TRUE),
+    dance_help("Only numeric predictors that change within participants are offered: a slope for a characteristic that is constant within a participant cannot be told apart from that participant's intercept."))
 })
 
 fmer_predictor_list <- reactive({
@@ -152,7 +186,8 @@ fmer_data_settings <- reactive({
   src <- input$fmer_source %||% "curves"
   list(source = src, time_type = input$fmer_time_type %||% "elapsed", origin = fmer_nz(input$fmer_time_origin),
        period = input$fmer_period %||% 24, predictors_raw = input$fmer_predictors %||% character(0),
-       scenario = fmer_nz(input$fmer_scenario_var), cluster = fmer_nz(input$fmer_cluster_var),
+       scenario = if (fmer_needs_scenario(input$fmer_random %||% "fs")) fmer_nz(input$fmer_scenario_var) else NULL,
+       cluster = if (identical(input$fmer_random, "fs_cluster")) fmer_nz(input$fmer_cluster_var) else NULL,
        tbl = if (src == "table") list(outcome = input$fmer_tbl_outcome, time = input$fmer_tbl_time, id = input$fmer_tbl_id,
                                       curve = fmer_nz(input$fmer_tbl_curve), cluster = fmer_nz(input$fmer_tbl_cluster)) else NULL)
 })
@@ -226,9 +261,9 @@ observe({
 # ---- SPECIFICATION ----------------------------------------------------------------------------
 output$fmer_spec_ui <- renderUI({
   f <- values$fmer_fit
-  if (is.null(f)) return(tagList(dance_status("Choose the data, the functional index, the predictors and the random effects, then fit."),
-                                  tags$p("Settings that cannot be fitted together are refused with the reason; the model is never replaced by a different one.")))
-  if (!isTRUE(f$ok)) return(tags$div(class = "alert alert-danger", f$message, if (length(f$warnings)) tags$ul(lapply(f$warnings, tags$li))))
+  if (is.null(f)) return(fmer_getting_started())
+  if (!isTRUE(f$ok)) return(tagList(tags$div(class = "alert alert-danger", tags$b("The model was not fitted. "), f$message,
+                                              if (length(f$warnings)) tags$ul(lapply(f$warnings, tags$li))), fmer_getting_started()))
   withMathJax(tags$div(
     tags$p(tags$b("Model: "), sprintf("$$%s$$", dance_fmer_equation(f))),
     tags$p(tags$b("Formula: "), tags$code(f$formula)),
@@ -657,3 +692,17 @@ output$fmer_score_assoc <- DT::renderDT({
   pr <- names(f$code$coding); if (!length(pr)) return(fmer_dt(NULL))
   fmer_dt(dance_fmer_score_assoc(f, fp$scores[, seq_len(min(3, ncol(fp$scores))), drop = FALSE], pr))
 })
+
+# What to do first, shown until a model is fitted (and after a refusal).
+fmer_getting_started <- function() tags$div(style = "background:#f7f6fc;border:1px solid #e4e1f0;border-radius:10px;padding:12px 16px",
+  tags$h4("How to start"),
+  tags$ol(
+    tags$li(tags$b("Data: "), "keep 'Curves chosen at Data Import' (the ratings you selected there, one row per participant)."),
+    tags$li(tags$b("Functional index: "), "'Clock time' when your columns are clock times (e.g. 08:00 ... 07:00), else 'Elapsed time'."),
+    tags$li(tags$b("Outcome name and units: "), "only used in the text (e.g. 'sleepiness', 'points')."),
+    tags$li(tags$b("Predictors: "), "the participant characteristics you want to relate to the trajectory (e.g. AGE_CAT, SEX, ESS_CAT5). ",
+            "For each, say whether it is categorical (and which category is the reference) or continuous."),
+    tags$li(tags$b("Random effects: "), "keep the default (a functional random intercept per participant). ",
+            "The other structures are for designs where each participant has several curves (scenarios, days) or participants are grouped in clusters."),
+    tags$li("Press ", tags$b("Fit the model"), ". The results appear in the sections above; 'Functional fixed effects' shows each predictor's coefficient function and its tests.")),
+  tags$p(style = "color:#555;font-size:12px", "Settings the data cannot support are refused with the reason; the model is never silently replaced by a different one."))

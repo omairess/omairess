@@ -141,7 +141,7 @@ dance_fmer_hybrid_fit_one <- function(dd, spec, code, hs, lin_cols, method = NUL
     mgcv::bam(stats::as.formula(form), data = dat, family = dance_fmer_family(spec),
               method = method %||% (if (spec$method == "fREML") "fREML" else spec$method),
               paraPen = if (length(pen)) pen else NULL, nthreads = spec$nthreads %||% 1L),
-    error = function(e) e), warning = function(w) { wrn <<- c(wrn, conditionMessage(w)); invokeRestart("muffleWarning") })
+    error = function(e) e), warning = function(w) { if (!grepl("openMP not available|repeated 1-d smooths", conditionMessage(w))) wrn <<- c(wrn, conditionMessage(w)); invokeRestart("muffleWarning") })
   if (inherits(m, "error")) return(list(ok = FALSE, message = paste("The hybrid model could not be fitted:", conditionMessage(m))))
   is_re <- vapply(m$smooth, function(s) inherits(s, c("fs.interaction", "random.effect")), logical(1))
   re_cols <- unlist(lapply(m$smooth[is_re], function(s) s$first.para:s$last.para))

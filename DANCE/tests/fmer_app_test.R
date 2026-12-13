@@ -173,6 +173,26 @@ testServer(server, {
     chk(ok && isTRUE(all.equal(stats::coef(env$fmer_fit$model), stats::coef(g$model), tolerance = 1e-6)),
         "the script refits the long-table model with the app's coefficients", "the long-table script differs")
   }
+  # a categorical, participant-level predictor in the random slopes; a
+  # participant characteristic used as a scenario; sex used as a cluster:
+  # each refused with what to do instead (a user's real mistake)
+  session$setInputs(fosr_mode = "fmer", fmer_source = "curves", fmer_time_type = "elapsed", fmer_predictors = "group", fmer_random = "fs")
+  session$setInputs(datafile = list(name = "stars.csv", datapath = csv), header = TRUE, sep = ",", data_format = "wide", load_data = 9)
+  session$setInputs(sel_data_vars = names(d0)[-(1:5)], sel_cov_vars = c("group", "age", "item_amp", "item_null"), subject_id_var = "ID", apply_selection = 9)
+  session$setInputs(fmer_pt_1 = "categorical", fmer_pr_1 = "ctrl", fmer_re_slopes = "group", fmer_run = 10)
+  chk(isFALSE(values$fmer_fit$ok) && grepl("random slope for group needs a numeric predictor", values$fmer_fit$message, ignore.case = TRUE),
+      "a categorical predictor in the random slopes is refused with what to do", paste("slopes:", values$fmer_fit$message))
+  chk(is.null(output$fmer_slopes_ui), "no random-slope box is offered when no predictor varies within participants", "slope box offered")
+  session$setInputs(fmer_re_slopes = character(0), fmer_random = "fs_curve", fmer_scenario_var = "item_null", fmer_run = 11)
+  chk(isFALSE(values$fmer_fit$ok) && grepl("scenario variable is the same", values$fmer_fit$message),
+      "a participant characteristic used as a scenario is refused with the reason", paste("scenario:", values$fmer_fit$message))
+  session$setInputs(fmer_random = "fs_cluster", fmer_cluster_var = "group", fmer_run = 12)
+  chk(isFALSE(values$fmer_fit$ok) && grepl("only 2 levels", values$fmer_fit$message), "a two-level 'cluster' is refused with the reason",
+      paste("cluster:", values$fmer_fit$message))
+  session$setInputs(fmer_random = "fs", fmer_run = 13)
+  chk(isTRUE(values$fmer_fit$ok), "with the default random effects the same model fits", paste("default:", values$fmer_fit$message))
+  render("getting started", fmer_getting_started())
+
   # refusals: participant and curve random functions with one curve each
   session$setInputs(fmer_random = "fs_curve", fmer_run = 4)
   chk(isFALSE(values$fmer_fit$ok) && grepl("one curve", values$fmer_fit$message),

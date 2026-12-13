@@ -353,6 +353,11 @@ dance_fmer_check <- function(d, spec, code) {
         wrn <- c(wrn, sprintf("The median %s has %g distinct index values for a random function of basis dimension %d: consider a smaller dimension.",
                               r$label %||% r$factor, stats::median(per), spec$k_re %||% 5))
     }
+    if (r$type %in% c("re_slope", "fs_slope") && is.null(d[[r$var]]) && !startsWith(r$var, ".h_")) {
+      err <- c(err, sprintf(paste("A random slope for %s needs a numeric predictor that is in the model and changes within",
+                                  "participants. Remove it from the random slopes."), sub("^x_", "", r$var)))
+      next
+    }
     if (r$type %in% c("re_slope", "fs_slope") && !is.null(d[[r$var]])) {
       z <- d[[r$var]]
       wv <- tapply(z, d[[r$factor]], function(v) stats::var(v, na.rm = TRUE))
@@ -363,6 +368,21 @@ dance_fmer_check <- function(d, spec, code) {
         wrn <- c(wrn, sprintf("'%s' varies within fewer than half of the %s levels: its random slope rests on few of them.",
                               r$var, r$label %||% r$factor))
     }
+  }
+  # a scenario must change within participants; a cluster must group them
+  if (any(facs %in% c(".curve", ".scenario")) && ".scenario" %in% names(d)) {
+    within <- tapply(as.character(d$.scenario), d$.id, function(v) length(unique(v)))
+    if (all(within <= 1, na.rm = TRUE))
+      err <- c(err, paste("The scenario variable is the same for all of a participant's data, so it does not identify",
+                          "several curves per participant. A participant characteristic belongs among the predictors;",
+                          "use the default random effects (one curve per participant)."))
+  }
+  if (".cluster" %in% facs && ".cluster" %in% names(d)) {
+    nested <- tapply(as.character(d$.cluster), d$.id, function(v) length(unique(v)))
+    if (any(nested > 1, na.rm = TRUE)) err <- c(err, "Some participants belong to several clusters: participants must be nested in clusters.")
+    if (nlevels(droplevels(factor(d$.cluster))) < 5)
+      err <- c(err, sprintf(paste("The cluster variable has only %d levels: a variance cannot be estimated from so few.",
+                                  "A characteristic with a few categories (such as sex) belongs among the predictors."), nlevels(droplevels(factor(d$.cluster)))))
   }
   if (all(c(".id", ".curve") %in% facs) && s$curves_per_participant[3] <= 1)
     err <- c(err, paste("Each participant contributes one curve, so participant-level and curve-level random",
@@ -391,7 +411,7 @@ dance_fmer_check <- function(d, spec, code) {
                               nm, paste(sprintf("%s %d", names(per_level), as.integer(per_level)), collapse = ", ")))
     }
     if (!is.null(spec$random) && cc$level == "participant" &&
-        any(vapply(re, function(r) r$type %in% c("re_slope", "fs_slope") && identical(r$var, nm), logical(1))))
+        any(vapply(re, function(r) r$type %in% c("re_slope", "fs_slope") && identical(r$var, paste0("x_", dance_fmer_safe(nm))), logical(1))))
       err <- c(err, sprintf("'%s' is constant within participants: a participant-specific slope for it is not identifiable.", nm))
   }
   # interactions: hierarchy and sparse cells

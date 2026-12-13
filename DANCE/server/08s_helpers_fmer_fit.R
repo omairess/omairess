@@ -194,7 +194,7 @@ dance_fmer_fit <- function(d, spec, predictors = list(), interactions = list(), 
     }, error = function(e) e),
     warning = function(w) {
       msg <- conditionMessage(w)
-      if (!grepl("repeated 1-d smooths of same variable", msg)) wrn <<- c(wrn, msg)
+      if (!grepl("repeated 1-d smooths of same variable|openMP not available", msg)) wrn <<- c(wrn, msg)
       invokeRestart("muffleWarning")
     })
   if (inherits(m, "error"))
