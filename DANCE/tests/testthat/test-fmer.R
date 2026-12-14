@@ -194,3 +194,19 @@ test_that("an unknown level is refused by name; the fPCA text works when 90% is 
   expect_match(e$dance_fmer_fpca_text(fp, f), "did not reach 90% of the variance within the 2 components accounting for 70")
   fp$cumulative <- c(.5, .95); expect_match(e$dance_fmer_fpca_text(fp, f), "identified 2 components accounting for 95")
 })
+
+test_that("interactive figures: a band and its line are one legend entry; the legend is outside the axes; no 'sans' font", {
+  sys.source(file.path(app_dir, "server", "08y_helpers_fmer_plots.R"), envir = e)
+  e$DANCE_SERIES1 <- "#00a0b0"; e$DANCE_EMPHASIS <- "#c0392b"
+  df <- do.call(rbind, lapply(c("ctrl", "case"), function(g) data.frame(t = 0:23, est = sin(0:23 / 4) + (g == "case"),
+                                                                       slo = -1, shi = 2, group = g)))
+  w <- e$dance_fmer_plotly(e$dance_fmer_gg_lines(df, list(type = "index", label = "t"), list(), "Index", "y"))
+  tr <- w$x$data
+  nm <- vapply(tr, function(z) z$name %||% "", ""); lg <- vapply(tr, function(z) z$legendgroup %||% "", "")
+  expect_setequal(unique(nm[nzchar(nm)]), c("ctrl", "case"))
+  expect_equal(nm, lg)
+  expect_equal(sum(vapply(tr, function(z) isTRUE(z$showlegend), logical(1))), 2)
+  expect_equal(w$x$layout$legend$orientation, "v"); expect_gt(w$x$layout$legend$x, 1)
+  expect_false(grepl('"family":"sans"', plotly:::to_JSON(w$x)))
+  expect_false(any(grepl("est:|slo:|group:", unlist(lapply(tr, `[[`, "text")))))
+})

@@ -45,10 +45,11 @@ dance_fmer_palette <- function(levels, gs) {
 }
 
 # The x axis of the functional index: clock labels where it is clock time.
-dance_fmer_xscale <- function(info, range, gs) {
+# n: about how many labels (fewer in narrow facet panels).
+dance_fmer_xscale <- function(info, range, gs, n = 5) {
   step <- gs$x_step
   # few labels: clock labels are long, and many panels are narrow
-  br <- if (!is.null(step) && is.finite(step) && step > 0) seq(ceiling(range[1] / step) * step, range[2], by = step) else pretty(range, 5)
+  br <- if (!is.null(step) && is.finite(step) && step > 0) seq(ceiling(range[1] / step) * step, range[2], by = step) else pretty(range, n)
   br <- br[br >= range[1] - 1e-9 & br <= range[2] + 1e-9]
   ggplot2::scale_x_continuous(breaks = br, labels = dance_fmer_time_label(br, info),
                               limits = gs$xlim, expand = ggplot2::expansion(mult = 0.01))
@@ -83,7 +84,7 @@ dance_fmer_gg_lines <- function(df, info, gs = list(), xlab = "", ylab = "", tit
                                                     inherit.aes = FALSE, size = 1.2, alpha = 0.7)
   p <- p + ggplot2::geom_line(linewidth = gs$lwd) +
     ggplot2::scale_colour_manual(values = cols) + ggplot2::scale_fill_manual(values = cols, guide = "none") +
-    dance_fmer_xscale(info, range(df$t), gs) + dance_fmer_theme(gs)
+    dance_fmer_xscale(info, range(df$t), gs, n = if (is.null(facet)) 5 else 3) + dance_fmer_theme(gs)
   if (!is.null(gs$ylim)) p <- p + ggplot2::coord_cartesian(ylim = gs$ylim)
   if (length(levels(df$group)) == 1) p <- p + ggplot2::guides(colour = "none")
   if (!is.null(facet)) p <- p + ggplot2::facet_wrap(stats::as.formula(paste("~", facet)), ncol = gs$facet_ncol, scales = "free_y")
@@ -171,7 +172,8 @@ dance_fmer_gg_dist <- function(v, gs = list(), kind = "hist", group = NULL, xlab
       ggplot2::scale_fill_manual(values = cols),
     qq = ggplot2::ggplot(df, ggplot2::aes(sample = v)) + ggplot2::stat_qq(size = 0.6, alpha = 0.5, colour = DANCE_SERIES1) +
       ggplot2::stat_qq_line(colour = DANCE_EMPHASIS))
-  p <- p + dance_fmer_theme(gs) + ggplot2::guides(fill = if (is.null(group)) "none" else ggplot2::guide_legend())
+  # box plots name their groups on the axis: no legend repeating them
+  p <- p + dance_fmer_theme(gs) + ggplot2::guides(fill = if (is.null(group) || kind == "box") "none" else ggplot2::guide_legend())
   dance_fmer_labs(p, gs, if (kind == "qq") "Normal quantiles" else if (kind == "box") "" else xlab,
                   if (kind == "qq") "Sample quantiles" else if (kind == "box") xlab else "Count", title)
 }
@@ -215,4 +217,77 @@ dance_fmer_save <- function(p, file, format = "png", width = 7, height = 4.5, dp
   if (identical(format, "tiff")) args$compression <- "lzw"
   do.call(ggplot2::ggsave, args)
   invisible(file)
+}
+
+
+# ---- the interactive version (plotly) -------------------------------------------
+# plotly::ggplotly of a figure above, made consistent with the app's other
+# interactive plots. Display only: no number is changed.
+#  - ggplot's font family "sans" is not a font a browser knows (it falls back
+#    to serif): removed, so the app's plot font applies.
+#  - A band and its line are one legend entry ("(group,1)" becomes "group"):
+#    clicking it shows or hides both. One entry per group, on the line.
+#  - The legend sits at the right, outside the axes (a horizontal legend under
+#    the plot covers the axis title); a single entry is not shown.
+#  - Hover labels: readable names and 4 significant digits (the app's script
+#    turns x values on a clock axis into HH:MM).
+dance_fmer_drop_family <- function(x) {
+  if (is.list(x)) {
+    if (!is.null(x$family) && identical(x$family, "sans")) x$family <- NULL
+    x[] <- lapply(x, dance_fmer_drop_family)
+  }
+  x
+}
+
+dance_fmer_ly_key <- function(nm) sub("^\\((.*),[0-9]+\\)$", "\\1", nm)
+
+DANCE_FMER_HOVER_NAMES <- c(est = "estimate", slo = "band lower", shi = "band upper", plo = "pointwise lower",
+                            phi = "pointwise upper", v = "value", value = "value")
+
+dance_fmer_ly_text <- function(s, xname = NULL) {
+  if (!is.character(s) || !length(s)) return(s)
+  vapply(s, function(one) {
+    parts <- strsplit(one, "<br />", fixed = TRUE)[[1]]
+    parts <- parts[!grepl("^(group|label|fill|colour): ", parts)]
+    key <- sub(":.*$", "", parts)
+    nm <- ifelse(key %in% names(DANCE_FMER_HOVER_NAMES), DANCE_FMER_HOVER_NAMES[key], key)
+    if (!is.null(xname)) nm[key == "t"] <- xname
+    val <- sub("^[^:]*:\\s*", "", parts)
+    num <- suppressWarnings(as.numeric(val))
+    val[is.finite(num)] <- format(signif(num[is.finite(num)], 4), trim = TRUE, scientific = FALSE, drop0trailing = TRUE)
+    paste(ifelse(grepl(":", parts), paste0(nm, ": ", val), parts), collapse = "<br />")
+  }, "", USE.NAMES = FALSE)
+}
+
+dance_fmer_ly_traces <- function(tr, xname = NULL) {
+  keys <- vapply(tr, function(z) dance_fmer_ly_key(as.character(z$name %||% "")), "")
+  band <- vapply(tr, function(z) !is.null(z$fill) && !identical(z$fill, "none"), logical(1))
+  shown <- vapply(tr, function(z) !identical(z$showlegend, FALSE), logical(1))
+  line <- vapply(tr, function(z) grepl("lines", z$mode %||% ""), logical(1))
+  for (i in seq_along(tr)) {
+    if (!is.null(tr[[i]]$text)) tr[[i]]$text <- dance_fmer_ly_text(tr[[i]]$text, xname)
+    if (!nzchar(keys[i])) next
+    tr[[i]]$name <- keys[i]; tr[[i]]$legendgroup <- keys[i]
+  }
+  for (k in unique(keys[nzchar(keys)])) {
+    idx <- which(keys == k)
+    # the entry goes on the line where there is one, else a marker, else the band
+    cand <- c(idx[shown[idx] & line[idx] & !band[idx]], idx[shown[idx] & !band[idx]], idx[shown[idx]])
+    for (i in idx) tr[[i]]$showlegend <- length(cand) > 0 && i == cand[1]
+  }
+  tr
+}
+
+dance_fmer_plotly <- function(p, tooltip = "all") {
+  b <- plotly::plotly_build(plotly::ggplotly(p, tooltip = tooltip))
+  b$x$layout <- dance_fmer_drop_family(b$x$layout); b$x$data <- dance_fmer_drop_family(b$x$data)
+  xt <- b$x$layout$xaxis$title; xt <- if (is.list(xt)) xt$text else xt
+  xname <- if (length(xt) && nzchar(xt %||% "")) sub("\\s*\\(.*$", "", xt) else NULL
+  b$x$data <- dance_fmer_ly_traces(b$x$data, xname)
+  n_leg <- sum(vapply(b$x$data, function(z) isTRUE(z$showlegend), logical(1)))
+  if (n_leg <= 1) b$x$layout$showlegend <- FALSE
+  else if (!identical(b$x$layout$showlegend, FALSE))
+    b$x$layout$legend <- utils::modifyList(b$x$layout$legend %||% list(),
+                                           list(orientation = "v", x = 1.02, xanchor = "left", y = 1, yanchor = "top"))
+  plotly::config(b, displaylogo = FALSE)
 }

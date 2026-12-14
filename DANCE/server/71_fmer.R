@@ -9,21 +9,8 @@
 
 fmer_ok <- function() { f <- values$fmer_fit; !is.null(f) && isTRUE(f$ok) }
 fmer_nz <- function(x) if (is.null(x) || length(x) == 0 || (length(x) == 1 && (is.na(x) || !nzchar(as.character(x))))) NULL else x
-# ggplot's font family "sans" is not a font name a browser knows (it falls
-# back to serif). Remove it, so every text element uses the same font as the
-# app's other interactive plots (plotly's default, or the restyled font).
-fmer_drop_family <- function(x) {
-  if (is.list(x)) {
-    if (!is.null(x$family) && identical(x$family, "sans")) x$family <- NULL
-    x[] <- lapply(x, fmer_drop_family)
-  }
-  x
-}
-fmer_ly <- function(p, tooltip = "all") {
-  b <- plotly::plotly_build(plotly::ggplotly(p, tooltip = tooltip))
-  b$x$layout <- fmer_drop_family(b$x$layout); b$x$data <- fmer_drop_family(b$x$data)
-  plotly::config(b, displaylogo = FALSE)
-}
+# the interactive version of an FMER figure (server/08y_helpers_fmer_plots.R)
+fmer_ly <- function(p, tooltip = "all") dance_fmer_plotly(p, tooltip)
 fmer_dt <- function(df, digits = 3, pageLength = 10) {
   if (is.null(df) || !nrow(df)) return(DT::datatable(data.frame(Note = "Nothing to show yet."), rownames = FALSE, options = list(dom = "t")))
   num <- which(vapply(df, is.numeric, logical(1)))
