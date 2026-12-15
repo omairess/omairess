@@ -210,3 +210,13 @@ test_that("interactive figures: a band and its line are one legend entry; the le
   expect_false(grepl('"family":"sans"', plotly:::to_JSON(w$x)))
   expect_false(any(grepl("est:|slo:|group:", unlist(lapply(tr, `[[`, "text")))))
 })
+
+test_that("categories written with < and > stay distinct in the model", {
+  expect_equal(e$dance_fmer_safe(c("<50y", ">50y", "<=50y", ">=50y", "20-50k/y")), c("lt_50y", "gt_50y", "le_50y", "ge_50y", "v20_50k_y"))
+  expect_equal(e$dance_fmer_level_cols("A", c("a b", "a_b")), c("x_A_a_b", "x_A_a_b_2"))
+  d <- sim(n = 30); d$age <- ifelse(d$.id %in% sprintf("P%02d", 1:15), "<50y", ">50y")
+  f <- e$dance_fmer_fit(d, e$dance_fmer_spec(n_sim = 200), list(list(name = "age", type = "categorical", ref = "<50y")))
+  expect_true(f$ok); expect_true("x_age_gt_50y" %in% f$code$terms$col)
+  b1 <- e$dance_fmer_trajectory(f, list(age = "<50y")); b2 <- e$dance_fmer_trajectory(f, list(age = ">50y"))
+  expect_false(isTRUE(all.equal(b1$est, b2$est)))
+})

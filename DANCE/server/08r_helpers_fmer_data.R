@@ -265,8 +265,9 @@ dance_fmer_code <- function(d, predictors, interactions = list(), coding = NULL)
       cc <- cod[[nm]]
       xf <- factor(as.character(x), levels = cc$levels)
       M <- cc$matrix[as.integer(xf), , drop = FALSE]
+      lcols <- dance_fmer_level_cols(nm, colnames(M))
       for (j in seq_len(ncol(M))) {
-        col <- paste0("x_", safe, "_", dance_fmer_safe(colnames(M)[j]))
+        col <- lcols[j]
         d[[col]] <- unname(M[, j])
         terms[[length(terms) + 1]] <- data.frame(
           col = col, predictor = nm,
@@ -294,10 +295,32 @@ dance_fmer_code <- function(d, predictors, interactions = list(), coding = NULL)
   list(data = d, terms = tt, coding = cod, interactions = interactions)
 }
 
+# A name usable in a model formula. Comparison and other symbols become words
+# first, so that categories such as "<50y" and ">50y" stay distinct ("lt_50y",
+# "gt_50y") instead of both becoming "50y".
 dance_fmer_safe <- function(x) {
-  s <- gsub("[^A-Za-z0-9]+", "_", as.character(x))
+  s <- enc2utf8(as.character(x))
+  bad <- !is.na(s) & !validUTF8(s)
+  if (any(bad)) s[bad] <- iconv(s[bad], "latin1", "UTF-8")
+  for (r in list(c("<=", "_le_"), c("\u2264", "_le_"), c(">=", "_ge_"), c("\u2265", "_ge_"), c("<", "_lt_"), c(">", "_gt_"),
+                 c("+", "_plus_"), c("%", "_pct_"), c("=", "_eq_")))
+    s <- gsub(r[1], r[2], s, fixed = TRUE)
+  s <- gsub("(^|[^A-Za-z0-9])-(?=[0-9])", "\\1_minus_", s, perl = TRUE)
+  s <- gsub("[^A-Za-z0-9]+", "_", s)
   s <- gsub("^_+|_+$", "", s)
   ifelse(grepl("^[0-9]", s) | !nzchar(s), paste0("v", s), s)
+}
+
+# The model columns of a categorical predictor's coded levels: x_<predictor>_<level>,
+# numbered apart if two level names still give the same formula name (e.g. "a b"
+# and "a_b"). Used by the coding and by every prediction, so both agree.
+dance_fmer_level_cols <- function(nm, levels) {
+  col <- paste0("x_", dance_fmer_safe(nm), "_", dance_fmer_safe(levels))
+  for (k in which(duplicated(col))) {
+    i <- 2L; while (paste0(col[k], "_", i) %in% col) i <- i + 1L
+    col[k] <- paste0(col[k], "_", i)
+  }
+  col
 }
 
 # Predictor values for prediction, coded exactly as the fit's data were.
@@ -318,8 +341,8 @@ dance_fmer_scenario <- function(code, values = list(), others = "mean") {
       bad <- setdiff(as.character(v), cc$levels)
       if (length(bad)) stop(sprintf("'%s' is not a level of %s (levels: %s).", bad[1], nm, paste(cc$levels, collapse = ", ")), call. = FALSE)
       M <- cc$matrix[match(as.character(v), cc$levels), , drop = FALSE]
-      for (j in seq_len(ncol(M)))
-        out[[paste0("x_", dance_fmer_safe(nm), "_", dance_fmer_safe(colnames(M)[j]))]] <- unname(M[, j])
+      lcols <- dance_fmer_level_cols(nm, colnames(M))
+      for (j in seq_len(ncol(M))) out[[lcols[j]]] <- unname(M[, j])
     }
   }
   for (ia in code$interactions) {
@@ -425,18 +448,24 @@ dance_fmer_check <- function(d, spec, code) {
       if (any(tb < 3)) wrn <- c(wrn, sprintf("The %s x %s design has cells with fewer than three participants: the interaction is weakly determined there.", cat_ia[1], cat_ia[2]))
     }
   }
+  # two predictors whose names give the same formula name (e.g. "AGE (y)" and
+  # "AGE_y"): refused with both names, never one silently replacing the other
+  dup <- unique(code$terms$col[duplicated(code$terms$col)])
+  if (length(dup)) err <- c(err, sprintf("Predictors %s give the same name in the model formula (%s). Rename one of them in the data.",
+                                         paste(unique(code$terms$predictor[code$terms$col %in% dup]), collapse = " and "), paste(dup, collapse = ", ")))
   # collinearity among participant-level coded columns
   cols <- code$terms$col[code$terms$kind != "interaction"]
-  if (length(cols) > 1) {
+  labs <- stats::setNames(code$terms$label, code$terms$col)
+  if (length(cols) > 1 && !length(dup)) {
     X <- as.matrix(d[!duplicated(d$.id), cols, drop = FALSE])
     if (all(apply(X, 2, stats::sd) > 0)) {
       R <- suppressWarnings(stats::cor(X, use = "pairwise.complete.obs"))
       same <- which(abs(R) > 0.9999 & upper.tri(R), arr.ind = TRUE)
       if (nrow(same)) err <- c(err, sprintf(paste("These predictor columns carry the same information, so their effects cannot be told apart: %s.",
-                                                  "Keep one of them."), paste(sprintf("%s and %s", cols[same[, 1]], cols[same[, 2]]), collapse = "; ")))
+                                                  "Keep one of them."), paste(sprintf("'%s' and '%s'", labs[cols[same[, 1]]], labs[cols[same[, 2]]]), collapse = "; ")))
       hi <- which(abs(R) > 0.8 & abs(R) <= 0.9999 & upper.tri(R), arr.ind = TRUE)
       if (nrow(hi)) wrn <- c(wrn, sprintf("Strongly correlated predictors (|r| > .8): %s. Their coefficient functions are each adjusted for the other and are unstable.",
-                                          paste(sprintf("%s / %s (%.2f)", cols[hi[, 1]], cols[hi[, 2]], R[hi]), collapse = "; ")))
+                                          paste(sprintf("'%s' / '%s' (%.2f)", labs[cols[hi[, 1]]], labs[cols[hi[, 2]]], R[hi]), collapse = "; ")))
     }
   }
   # the outcome and its family

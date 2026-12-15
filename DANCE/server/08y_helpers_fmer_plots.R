@@ -231,6 +231,7 @@ dance_fmer_save <- function(p, file, format = "png", width = 7, height = 4.5, dp
 #    the plot covers the axis title); a single entry is not shown.
 #  - Hover labels: readable names and 4 significant digits (the app's script
 #    turns x values on a clock axis into HH:MM).
+#  - "<" and ">" in names and labels are shown as written, not read as tags.
 dance_fmer_drop_family <- function(x) {
   if (is.list(x)) {
     if (!is.null(x$family) && identical(x$family, "sans")) x$family <- NULL
@@ -240,6 +241,31 @@ dance_fmer_drop_family <- function(x) {
 }
 
 dance_fmer_ly_key <- function(nm) sub("^\\((.*),[0-9]+\\)$", "\\1", nm)
+
+# Plotly reads "<...>" in any text as a tag: "<20k/y vs >100k/y" would lose
+# its middle. Every "<" and ">" is escaped except plotly's own tags (line
+# breaks, bold, italics, super- and subscripts, spans, links).
+DANCE_FMER_LY_TAGS <- "</?(br|b|i|em|sup|sub|span|a)(\\s[^<>]*)?\\s*/?>"
+dance_fmer_ly_escape <- function(s) {
+  if (!is.character(s) || !length(s)) return(s)
+  vapply(s, function(one) {
+    if (is.na(one) || !grepl("[<>]", one)) return(one)
+    tags <- regmatches(one, gregexpr(DANCE_FMER_LY_TAGS, one, perl = TRUE))[[1]]
+    parts <- strsplit(one, DANCE_FMER_LY_TAGS, perl = TRUE)[[1]]
+    if (length(parts) < length(tags) + 1) parts <- c(parts, rep("", length(tags) + 1 - length(parts)))
+    parts <- gsub(">", "&gt;", gsub("<", "&lt;", parts, fixed = TRUE), fixed = TRUE)
+    paste0(parts, c(tags, ""), collapse = "")
+  }, "", USE.NAMES = FALSE)
+}
+dance_fmer_ly_escape_layout <- function(L) {
+  tx <- function(t) if (is.list(t)) { t$text <- dance_fmer_ly_escape(t$text); t } else dance_fmer_ly_escape(t)
+  L$title <- tx(L$title)
+  for (k in grep("^[xy]axis[0-9]*$", names(L), value = TRUE)) {
+    L[[k]]$title <- tx(L[[k]]$title); L[[k]]$ticktext <- dance_fmer_ly_escape(unlist(L[[k]]$ticktext))
+  }
+  if (length(L$annotations)) L$annotations <- lapply(L$annotations, function(a) { a$text <- dance_fmer_ly_escape(a$text); a })
+  L
+}
 
 DANCE_FMER_HOVER_NAMES <- c(est = "estimate", slo = "band lower", shi = "band upper", plo = "pointwise lower",
                             phi = "pointwise upper", v = "value", value = "value")
@@ -255,7 +281,7 @@ dance_fmer_ly_text <- function(s, xname = NULL) {
     val <- sub("^[^:]*:\\s*", "", parts)
     num <- suppressWarnings(as.numeric(val))
     val[is.finite(num)] <- format(signif(num[is.finite(num)], 4), trim = TRUE, scientific = FALSE, drop0trailing = TRUE)
-    paste(ifelse(grepl(":", parts), paste0(nm, ": ", val), parts), collapse = "<br />")
+    paste(dance_fmer_ly_escape(ifelse(grepl(":", parts), paste0(nm, ": ", val), parts)), collapse = "<br />")
   }, "", USE.NAMES = FALSE)
 }
 
@@ -267,7 +293,7 @@ dance_fmer_ly_traces <- function(tr, xname = NULL) {
   for (i in seq_along(tr)) {
     if (!is.null(tr[[i]]$text)) tr[[i]]$text <- dance_fmer_ly_text(tr[[i]]$text, xname)
     if (!nzchar(keys[i])) next
-    tr[[i]]$name <- keys[i]; tr[[i]]$legendgroup <- keys[i]
+    tr[[i]]$name <- dance_fmer_ly_escape(keys[i]); tr[[i]]$legendgroup <- keys[i]
   }
   for (k in unique(keys[nzchar(keys)])) {
     idx <- which(keys == k)
@@ -284,6 +310,7 @@ dance_fmer_plotly <- function(p, tooltip = "all") {
   xt <- b$x$layout$xaxis$title; xt <- if (is.list(xt)) xt$text else xt
   xname <- if (length(xt) && nzchar(xt %||% "")) sub("\\s*\\(.*$", "", xt) else NULL
   b$x$data <- dance_fmer_ly_traces(b$x$data, xname)
+  b$x$layout <- dance_fmer_ly_escape_layout(b$x$layout)
   n_leg <- sum(vapply(b$x$data, function(z) isTRUE(z$showlegend), logical(1)))
   if (n_leg <= 1) b$x$layout$showlegend <- FALSE
   else if (!identical(b$x$layout$showlegend, FALSE))

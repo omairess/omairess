@@ -375,7 +375,7 @@ fmer_report_md <- reactive({
 })
 output$fmer_report_html <- renderUI({ md <- paste(fmer_report_md(), collapse = "\n")
   withMathJax(tags$div(style = "background:#fff;border:1px solid #e4e1f0;border-radius:8px;padding:12px 16px;max-height:520px;overflow:auto",
-                       HTML(commonmark::markdown_html(md)))) })
+                       HTML(dance_fmer_md_html(md)))) })
 observe({ updateTextAreaInput(session, "fmer_report_text", value = paste(fmer_report_md(), collapse = "\n")) })
 fmer_stamp <- function(ext) sprintf("fmer_%s.%s", format(Sys.time(), "%Y%m%d_%H%M"), ext)
 output$fmer_dl_report_md <- downloadHandler(function() fmer_stamp("md"), function(file) writeLines(fmer_report_md(), file, useBytes = TRUE))
@@ -384,7 +384,7 @@ output$fmer_dl_report_txt <- downloadHandler(function() fmer_stamp("txt"), funct
   writeLines(input$fmer_report_text %||% paste(fmer_report_md(), collapse = "\n"), file, useBytes = TRUE))
 output$fmer_dl_report_html <- downloadHandler(function() fmer_stamp("html"), function(file)
   writeLines(c("<!doctype html><html><head><meta charset='utf-8'><title>FMER report</title></head><body style='font-family:sans-serif;max-width:860px;margin:auto'>",
-               commonmark::markdown_html(paste(fmer_report_md(), collapse = "\n")), "</body></html>"), file, useBytes = TRUE))
+               dance_fmer_md_html(fmer_report_md()), "</body></html>"), file, useBytes = TRUE))
 output$fmer_dl_bib <- downloadHandler(function() fmer_stamp("bib"), function(file) {
   f <- values$fmer_fit; writeLines(dance_fmer_bibtex(dance_fmer_refs_used(f, f$outputs, c("holm1979", "bh1995", "lin1989", "di2009", "ghosal2026"))), file, useBytes = TRUE) })
 

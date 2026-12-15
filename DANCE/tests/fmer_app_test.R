@@ -206,7 +206,6 @@ testServer(server, {
   session$setInputs(fmer_random = "fs", fmer_run = 13)
   chk(isTRUE(values$fmer_fit$ok), "with the default random effects the same model fits", paste("default:", values$fmer_fit$message))
   render("getting started", fmer_getting_started())
-
   # refusals: participant and curve random functions with one curve each
   session$setInputs(fmer_random = "fs_curve", fmer_run = 4)
   chk(isFALSE(values$fmer_fit$ok) && grepl("one curve", values$fmer_fit$message),
@@ -215,6 +214,36 @@ testServer(server, {
   chk(isFALSE(values$fmer_fit$ok) && grepl("binomial", values$fmer_fit$message), "a binomial model of a rating is refused", "binomial accepted a rating")
   session$setInputs(fmer_family = "gaussian", fmer_cyclic = TRUE, fmer_period = 12, fmer_run = 6)
   chk(isFALSE(values$fmer_fit$ok) && grepl("cyclic", values$fmer_fit$message), "a cyclic basis over more than one cycle is refused", "a cyclic basis was forced on 24 h")
+  # categories written with < and > (a user's "<50y" / ">50y" became the same
+  # column and the model was refused): they stay distinct, are drawn as
+  # written, and the script refits the same model
+  d1 <- cbind(d0[, 1:5], age_cat = ifelse(d0$age < 40, "<40y", ">40y"), d0[, -(1:5)])
+  names(d1)[-(1:6)] <- names(d0)[-(1:5)]
+  csv1 <- tempfile(fileext = ".csv"); write.csv(d1, csv1, row.names = FALSE)
+  session$setInputs(datafile = list(name = "ages.csv", datapath = csv1), header = TRUE, sep = ",", data_format = "wide", load_data = 10)
+  session$setInputs(sel_data_vars = names(d1)[-(1:6)], sel_cov_vars = c("group", "age_cat"), subject_id_var = "ID", apply_selection = 10)
+  session$setInputs(fosr_mode = "fmer", fmer_source = "curves", fmer_time_type = "clock", fmer_predictors = c("group", "age_cat"),
+                    fmer_random = "fs", fmer_re_slopes = character(0), fmer_cyclic = FALSE, fmer_family = "gaussian")
+  render("predictor settings (<, >)", output$fmer_pred_settings_ui)
+  session$setInputs(fmer_pt_1 = "categorical", fmer_pr_1 = "ctrl", fmer_pt_2 = "categorical", fmer_pr_2 = "<40y", fmer_run = 14)
+  h <- values$fmer_fit
+  chk(isTRUE(h$ok) && "x_age_cat_gt_40y" %in% h$code$terms$col && any(h$code$terms$label == "age_cat: >40y vs <40y"),
+      "categories '<40y' and '>40y' are coded as two levels and fitted", paste("< > levels:", h$message %||% ""))
+  if (isTRUE(h$ok)) {
+    session$setInputs(fmer_vary = "age_cat"); render("vary (<, >)", output$fmer_vary_values_ui)
+    session$setInputs(fmer_vary_values = c("<40y", ">40y"), fmer_pred_type = "mean")
+    w <- render("trajectories (<, >)", fmer_ly(fig_traj()))
+    nms <- unlist(lapply(w$x$data, `[[`, "name"))
+    chk(all(c("age_cat = &lt;40y", "age_cat = &gt;40y") %in% nms), "the plot shows '<40y' and '>40y' as written (escaped for plotly)",
+        paste("trace names:", paste(nms, collapse = ", ")))
+    chk(grepl("&lt;40y", dance_fmer_md_html("age_cat: >40y vs <40y")) && !grepl("<40y", dance_fmer_md_html("<40y")),
+        "the report shows '<40y' as text, not as an HTML tag", "the report reads '<' as HTML")
+    code_a <- render("script (<, >)", generate_analysis_code(full = TRUE))
+    env <- new.env(parent = globalenv()); env$dance_input_data <- values$data
+    ok <- tryCatch({ eval(parse(text = code_a), envir = env); TRUE }, error = function(e) { cat("   script error:", conditionMessage(e), "\n"); FALSE })
+    chk(ok && isTRUE(all.equal(stats::coef(env$fmer_fit$model), stats::coef(h$model), tolerance = 1e-6)),
+        "the script refits the '<' / '>' model with the app's coefficients", "the '<' / '>' script differs")
+  }
 })
 
 # ---- the exported script refits the same model --------------------------------

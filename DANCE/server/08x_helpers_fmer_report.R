@@ -625,3 +625,13 @@ dance_fmer_trajectory_marginal <- function(fit, values) {
   if ((fit$spec$rescale %||% 1) != 1) b[] <- lapply(b, function(v) v * fit$spec$rescale)
   b
 }
+
+
+# The report's Markdown as HTML. "<" and ">" in category or predictor names
+# ("<50y", "<high dose") are shown as written, never read as HTML tags (the
+# report text itself uses no HTML).
+dance_fmer_md_html <- function(md) {
+  md <- gsub("<", "&lt;", paste(md, collapse = "\n"), fixed = TRUE)
+  md <- gsub(">", "&gt;", md, fixed = TRUE)
+  commonmark::markdown_html(md)
+}
