@@ -367,7 +367,10 @@ ui <- dashboardPage(
       menuItem("Functional Clustering", tabName = "kmeans",
                icon = icon("project-diagram")),
 
-      menuItem("Data Export", tabName = "export", icon = icon("download"))
+      menuItem("Data Export", tabName = "export", icon = icon("download")),
+
+      # ---- the user manual (www/DANCE_manual.html) --------------------------
+      menuItem("Help: user manual", tabName = "help", icon = icon("question-circle"))
     ),
     # how plots are drawn: display only (www/dance-plot-style.js and
     # dance_base_plot_style() in server/02b_helpers_palette.R)
@@ -391,7 +394,8 @@ ui <- dashboardPage(
       ui_tab_harmonic,
       ui_tab_dlmo,
       ui_tab_clustering,
-      ui_tab_export
+      ui_tab_export,
+      ui_tab_help
     )
   )
 )

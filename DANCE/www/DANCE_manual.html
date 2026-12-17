@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DANCE user manual</title>
+<!--
+  www/DANCE_manual.html -- the user manual, shown in the app's "Help: user
+  manual" tab (ui/95_help.R) and openable on its own in any browser.
+  One file, no external resources: it also reads offline and prints.
+  When a tab, a control or a message changes, change its section here too
+  (tests/manual_test.R checks that every tab of the sidebar is described).
+-->
+<style>
+@font-face { font-family: 'Nunito'; font-weight: 300 700; src: url('fonts/nunito-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Quicksand'; font-weight: 400 600; src: url('fonts/quicksand-latin.woff2') format('woff2'); }
+:root {
+  --ink: #363b57; --ink-soft: #6c7192; --line: #ebe8f6; --accent: #7a70d4;
+  --lavender: #d6d0f6; --mint: #bfe8dc; --butter: #f9e7b5; --rose: #f6bccb; --bg: #fbfaff; --card: #ffffff;
+  --sans: 'Nunito', 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --display: 'Quicksand', 'Nunito', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15.5px/1.6 var(--sans); }
+a { color: var(--accent); }
+.wrap { display: flex; max-width: 1180px; margin: 0 auto; }
+nav.toc { position: sticky; top: 0; align-self: flex-start; width: 260px; flex: none; height: 100vh; overflow-y: auto;
+          padding: 22px 14px 40px 18px; border-right: 1px solid var(--line); font-size: 14px; }
+nav.toc b { display: block; font-family: var(--display); font-size: 17px; margin-bottom: 8px; }
+nav.toc ol { padding-left: 18px; margin: 0; }
+nav.toc li { margin: 3px 0; }
+nav.toc ol ol { padding-left: 4px; list-style: none; font-size: 13.5px; }
+nav.toc a { text-decoration: none; color: var(--ink); }
+nav.toc a:hover { color: var(--accent); }
+main { flex: 1; min-width: 0; padding: 26px 34px 80px; }
+h1, h2, h3, h4 { font-family: var(--display); font-weight: 600; line-height: 1.25; }
+h1 { font-size: 30px; margin: 0 0 4px; }
+h2 { font-size: 23px; margin: 44px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { font-size: 18.5px; margin: 28px 0 8px; }
+h4 { font-size: 16px; margin: 20px 0 6px; }
+.sub { color: var(--ink-soft); margin: 0 0 18px; }
+.ui { font-weight: 700; }                       /* a label as it reads on screen */
+code { background: #f1eefc; padding: 1px 5px; border-radius: 5px; font-size: 0.92em; }
+pre { background: #f6f4fd; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; overflow-x: auto; font-size: 13.5px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14.5px; background: var(--card); }
+th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: #f3f1fc; font-weight: 700; }
+.note, .tip, .warn { border-radius: 12px; padding: 10px 14px; margin: 12px 0; }
+.note { background: #eef4fc; } .tip { background: #edf8f3; } .warn { background: #fdf6e3; }
+.note b:first-child, .tip b:first-child, .warn b:first-child { margin-right: 4px; }
+ol.steps > li { margin-bottom: 6px; }
+.back { font-size: 13px; }
+@media (max-width: 820px) { nav.toc { display: none; } main { padding: 18px 16px 60px; } }
+@media print { nav.toc { display: none; } main { padding: 0; } h2 { break-before: page; border: 0; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc">
+  <b>DANCE user manual</b>
+  <ol>
+    <li><a href="#about">What DANCE does</a></li>
+    <li><a href="#start">Starting and using the app</a></li>
+    <li><a href="#data">Preparing your data</a></li>
+    <li><a href="#workflow">The workflow in five steps</a></li>
+    <li><a href="#which">Which analysis answers my question?</a></li>
+    <li>The tabs
+      <ol>
+        <li><a href="#import">6.1 Data Import</a></li>
+        <li><a href="#smoothing">6.2 Preprocessing / Smoothing</a></li>
+        <li><a href="#diagnostics">6.3 Smoothing Diagnostics</a></li>
+        <li><a href="#fpca">6.4 fPCA and time-warped PCA</a></li>
+        <li><a href="#fanova">6.5 Functional ANOVA</a></li>
+        <li><a href="#posthoc">6.6 fANOVA: post-hoc tests</a></li>
+        <li><a href="#fosr">6.7 Function-on-Scalar (FoSR)</a></li>
+        <li><a href="#fmer">6.8 Functional mixed-effects regression</a></li>
+        <li><a href="#hybrid">6.9 Hybrid parametric-functional regression</a></li>
+        <li><a href="#harmonic">6.10 Harmonic Regression (cosinor)</a></li>
+        <li><a href="#dlmo">6.11 Melatonin Onset (DLMO)</a></li>
+        <li><a href="#clustering">6.12 Functional Clustering</a></li>
+        <li><a href="#export">6.13 Data Export</a></li>
+      </ol>
+    </li>
+    <li><a href="#missing">Missing values</a></li>
+    <li><a href="#reproduce">Reproducing your results</a></li>
+    <li><a href="#messages">Messages and what to do</a></li>
+    <li><a href="#glossary">Glossary</a></li>
+    <li><a href="#problems">Reporting a problem</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>DANCE user manual</h1>
+<p class="sub">Direct Analysis of multivariate Nonlinear and Circadian Effects. How to use the app, tab by tab.</p>
+
+<!-- ======================================================================= -->
+<h2 id="about">1. What DANCE does</h2>
+<p>DANCE analyses <b>curves</b>: a measurement repeated over time for each participant, such as hourly sleepiness
+ratings across a night, melatonin samples in the evening, or body temperature over 24 hours. Instead of
+analysing each time point separately, it treats each participant's series as one curve and asks questions
+about whole curves:</p>
+<ul>
+  <li>What are the typical shapes, and how do participants differ? (<a href="#fpca">functional PCA</a>, <a href="#clustering">clustering</a>)</li>
+  <li>Do groups or conditions differ, and <em>when</em> during the day or night? (<a href="#fanova">functional ANOVA</a>, <a href="#posthoc">post-hoc tests</a>)</li>
+  <li>How do participant characteristics (age, sex, a questionnaire score) shape the curve over time? (<a href="#fosr">function-on-scalar regression</a>, <a href="#fmer">functional mixed-effects regression</a>)</li>
+  <li>What are the rhythm's level, amplitude and peak time? (<a href="#harmonic">harmonic regression / cosinor</a>)</li>
+  <li>When does melatonin start to rise? (<a href="#dlmo">DLMO</a>)</li>
+</ul>
+<p>You load and prepare the data once; every analysis then uses the same data. Every result can be exported,
+written up as a report, and reproduced without the app from an R script the app writes for you.</p>
+
+<!-- ======================================================================= -->
+<h2 id="start">2. Starting and using the app</h2>
+<h3>Starting</h3>
+<ul>
+  <li><b>macOS app:</b> open <span class="ui">DANCE</span> from Applications. The first time, macOS may refuse to open it
+    because it is not signed: open <span class="ui">System Settings → Privacy &amp; Security</span>, click
+    <span class="ui">Open Anyway</span>, and open DANCE again. If R packages are missing, DANCE lists them and installs them
+    when you click <span class="ui">Install</span>. The app opens in a window of its own.</li>
+  <li><b>From R or RStudio:</b> <code>shiny::runApp("DANCE")</code> from the folder that holds the DANCE folder.
+    Missing packages are named, and DANCE offers to install them.</li>
+</ul>
+<h3>Stopping</h3>
+<p>In the macOS app, click <span class="ui">Quit DANCE</span> in the top bar, or close the window: DANCE stops 10 seconds
+after its last window is closed. From R, close the browser tab and stop R (the Stop button in RStudio, or Esc in the
+console). Save your session first if you want to continue later (<a href="#export">Data Export → Session</a>).</p>
+
+<h3>Finding your way around</h3>
+<ul>
+  <li><b>The menu on the left</b> lists the tabs in the order you normally use them. The menu button (☰) at the top
+    hides it to give the results more room.</li>
+  <li><b>Boxes</b> can be collapsed with the <span class="ui">−</span> in their top right corner, and opened again with <span class="ui">+</span>.</li>
+  <li><b>The (i) buttons</b> next to a setting open a short explanation of that setting: what it does, and when to change it.
+    Messages that you must see (a warning, a missing package, a refused model) are always shown in plain view.</li>
+  <li><b>Interactive plots:</b> hover over a curve to read its values (times are shown as clock times HH:MM where the
+    axis is clock time); click a legend entry to hide or show that curve (and its band); drag to zoom, double-click
+    to zoom out; the camera icon saves the plot as a PNG. The <span class="ui">Ticks</span> button sets the spacing of
+    the axis labels (e.g. every 2 h).</li>
+  <li><b>Plot style</b> (bottom of the menu): <span class="ui">Legacy</span> or <span class="ui">Restyled</span> colours
+    for every plot. This only changes how plots look.</li>
+  <li><b>Tables</b> can be sorted by clicking a column header and searched with the search box.</li>
+</ul>
+<div class="tip"><b>Tip.</b> Settings marked <em>display only</em> change how a figure looks, never a result.
+Every other setting is written into the report and the R script, so a reader can see exactly what was done.</div>
+
+<!-- ======================================================================= -->
+<h2 id="data">3. Preparing your data</h2>
+<h3>File types</h3>
+<p>CSV, TXT, TSV and Excel files (.xls, .xlsx; you choose the sheet). The separator and the decimal mark
+(point or comma) are detected, or you choose them.</p>
+
+<h3>Layout: one row per curve ("wide")</h3>
+<p>The usual layout has one row per participant (or per recording) and one column per time point:</p>
+<table>
+  <tr><th>ID</th><th>SEX</th><th>AGE_CAT</th><th>08:00</th><th>10:00</th><th>12:00</th><th>…</th><th>06:00</th></tr>
+  <tr><td>P001</td><td>F</td><td>&lt;50y</td><td>3</td><td>2</td><td>2</td><td>…</td><td>6</td></tr>
+  <tr><td>P002</td><td>M</td><td>&gt;50y</td><td>4</td><td></td><td>3</td><td>…</td><td>7</td></tr>
+</table>
+<ul>
+  <li><b>Time columns</b> hold the measurements, in time order from left to right. Name them with their clock time
+    where you can (<code>08:00</code>, <code>8H</code>, <code>EFFORT_8H</code>, <code>11PM</code>): DANCE reads the clock times from the
+    column names and uses them for the axes, for unequal spacing and for midnight crossings.</li>
+  <li><b>Scalar variables</b> (one value per row) describe the participant: group, sex, age, a questionnaire score.
+    Text or numbers both work; category names may contain any characters (<code>&lt;50y</code>, <code>20-50k/y</code>).</li>
+  <li><b>An identifier column</b> (ID, subject, participant) is needed only when one participant has <em>more than one
+    row</em> (several days or sessions).</li>
+  <li><b>Missing values:</b> leave the cell empty or write <code>NA</code>. See <a href="#missing">Missing values</a>.</li>
+</ul>
+<p>If your file has participants in <em>columns</em> instead, choose <span class="ui">Long (subjects in columns)</span>
+at import: DANCE transposes it.</p>
+<div class="note"><b>One observation per row ("long table").</b> The functional mixed-effects regression can also
+read a table with one row per observation (participant, time, value), for example when each participant was
+measured at different times. Load it with <span class="ui">Wide</span> at import, then choose
+<span class="ui">A long table</span> in that analysis (<a href="#fmer">section 6.8</a>).</div>
+
+<h3>Trying the app without data</h3>
+<p><span class="ui">Data Import → Generate Sample Data</span> creates a simulated data set, optionally with groups,
+so you can try every tab.</p>
+
+<!-- ======================================================================= -->
+<h2 id="workflow">4. The workflow in five steps</h2>
+<ol class="steps">
+  <li><b>Import</b> the file, choose the time columns and the scalar variables, and choose who is analysed
+    (<a href="#import">Data Import</a>).</li>
+  <li><b>Smooth</b> the curves, or keep the raw values (<a href="#smoothing">Preprocessing / Smoothing</a>). Check how many
+    values were filled in. Optionally check the amount of smoothing (<a href="#diagnostics">Smoothing Diagnostics</a>).</li>
+  <li><b>Analyse</b> in any of the analysis tabs. They all use the data from steps 1 and 2; you do not import again.</li>
+  <li><b>Read the results</b>: every analysis states its settings, its tests, and its caveats.</li>
+  <li><b>Export</b> tables, figures, the report and the R script, and save the session (<a href="#export">Data Export</a>).</li>
+</ol>
+<div class="note"><b>Which data each analysis uses.</b> fPCA, functional ANOVA (between and repeated-measures),
+post-hoc tests, standard FoSR and clustering use the <em>smoothed</em> curves (or the raw values when you chose no
+smoothing). The harmonic regression, the mixed fANOVA, the functional mixed-effects regression and the DLMO use the
+<em>raw observations</em>, because they model the time course themselves.</div>
+
+<!-- ======================================================================= -->
+<h2 id="which">5. Which analysis answers my question?</h2>
+<table>
+  <tr><th>Your question</th><th>Use</th></tr>
+  <tr><td>What are the main ways in which the curves differ (overall level, timing, shape)?</td><td><a href="#fpca">Functional PCA</a></td></tr>
+  <tr><td>Are the curves shifted in time relative to each other, and what remains after aligning them?</td><td><a href="#fpca">Time-warped PCA</a></td></tr>
+  <tr><td>Do two or more groups differ, and at which times?</td><td><a href="#fanova">Functional ANOVA (between subjects)</a>, then <a href="#posthoc">post-hoc tests</a></td></tr>
+  <tr><td>Do conditions measured in the same participants differ (e.g. baseline vs sleep deprivation)?</td><td><a href="#fanova">Functional ANOVA (within subjects)</a></td></tr>
+  <tr><td>Does a condition effect differ between groups?</td><td><a href="#fanova">Functional ANOVA (mixed)</a></td></tr>
+  <tr><td>How do continuous or categorical characteristics relate to the curve, adjusted for each other?</td><td><a href="#fosr">FoSR</a>, or better <a href="#fmer">functional mixed-effects regression</a></td></tr>
+  <tr><td>Participants measured at different times, unequal spacing, missing values, several curves per participant</td><td><a href="#fmer">Functional mixed-effects regression</a></td></tr>
+  <tr><td>Level, amplitude and peak time (acrophase) of a rhythm, and group differences in them</td><td><a href="#harmonic">Harmonic regression</a></td></tr>
+  <tr><td>A rhythm plus what a cosine cannot describe</td><td><a href="#hybrid">Hybrid parametric-functional regression</a></td></tr>
+  <tr><td>Dim-light melatonin onset</td><td><a href="#dlmo">DLMO</a></td></tr>
+  <tr><td>Are there subgroups of participants with similar curves?</td><td><a href="#clustering">Functional clustering</a></td></tr>
+</table>
+
+<!-- ======================================================================= -->
+<h2>6. The tabs</h2>
+
+<h3 id="import">6.1 Data Import</h3>
+<h4>1. Upload Data</h4>
+<ol class="steps">
+  <li><span class="ui">Choose Data File</span>. For Excel, choose the sheet that holds the data.</li>
+  <li>Check <span class="ui">File has header row</span>, the <span class="ui">Separator</span> and the <span class="ui">Decimal mark</span>.</li>
+  <li><span class="ui">Data Format</span>: <span class="ui">Wide (subjects in rows)</span> for the usual layout.</li>
+  <li>Click <span class="ui">Load Raw File</span>.</li>
+</ol>
+<h4>2. Variable Selection</h4>
+<ul>
+  <li><span class="ui">Time Series/Function Data Columns (the curves)</span>: the time columns. They are kept in the
+    order of the file, which is the time order.</li>
+  <li><span class="ui">Scalar Variables</span>: grouping variables, predictors, outcomes. The first one chosen is the
+    default grouping variable; each tab can use another.</li>
+  <li><span class="ui">Participant identifier</span>: only when a participant has several rows.</li>
+  <li>Click <span class="ui">Confirm &amp; Process Data</span>. The import log lists what was read: the number of rows
+    and columns, the clock times found, and any cell that could not be read as a number.</li>
+</ul>
+<h4>3. Participants &amp; Groups</h4>
+<p>Choose who is analysed: untick a group level (e.g. one site) or individual participants. The live count shows what
+the change would leave. <span class="ui">Apply selection</span> applies it; <span class="ui">Include everyone</span> undoes it.
+The report and the R script state what was excluded.</p>
+<h4>Data Preview and Group Structure</h4>
+<p>Show the data as read and the number of participants per group. Check them before going on.</p>
+
+<h3 id="smoothing">6.2 Data Preprocessing / Smoothing</h3>
+<p>Turns each participant's measurements into a smooth curve. This is the only smoothing step in the app.</p>
+<ul>
+  <li><span class="ui">Smoothing Method</span>:
+    <ul>
+      <li><span class="ui">Raw data (no smoothing)</span>: the values as measured; missing values are filled by straight lines between neighbours;</li>
+      <li><span class="ui">Automatic smoothing (GCV)</span>: the amount of smoothing is chosen from the data (recommended);</li>
+      <li><span class="ui">Manual smoothing</span>: you set the <span class="ui">Smoothing Factor</span> (larger = smoother).</li>
+    </ul></li>
+  <li><span class="ui">Number of B-spline basis functions</span>: how flexible the curve can be. The app recommends a value
+    from the number of time points; <span class="ui">Analyse Optimal n-Basis</span> compares several.</li>
+  <li><span class="ui">Is data cyclic?</span>: for curves covering exactly one 24-hour cycle that should join up at the ends.</li>
+  <li><span class="ui">Space time points by their real clock times</span>: tick it when the measurements are unevenly spaced
+    (hourly by day, two-hourly at night). Otherwise a long gap is treated like a short one.</li>
+  <li><span class="ui">Constrain smoothed values to specific range</span>: keeps the curve within the scale's limits (e.g. 1 to 9).</li>
+  <li><span class="ui">Let the fitted curve run beyond each subject's observed range</span>: off by default; before a
+    participant's first and after their last measurement the curve is held flat.</li>
+</ul>
+<p>Click <span class="ui">Apply Smoothing</span>. The plot shows the curves; click curves to highlight them.</p>
+<h4>Missing data &amp; filled points</h4>
+<p>A map of every value: <b>observed</b> (measured), <b>interpolated</b> (missing, filled between two measurements of
+that participant) or <b>extrapolated</b> (missing, before the first or after the last measurement: nothing supports
+it). The table lists participants with the most filled values first. Curves with many extrapolated values should be
+treated with care, or excluded at Data Import.</p>
+
+<h3 id="diagnostics">6.3 Smoothing Diagnostics</h3>
+<p>Optional checks of how much to smooth: a GAM fitted by REML to one participant or the mean curve
+(<span class="ui">Fit GAM (REML)</span>), the REML profile over a range of smoothing values, and k-fold
+cross-validation (optionally stratified by group). The comparison summary gives the value each criterion prefers;
+<span class="ui">Find lambda by GCV</span> on the smoothing tab uses the GCV choice.</p>
+
+<h3 id="fpca">6.4 fPCA / time-warped PCA (Settings and Results)</h3>
+<h4>Settings</h4>
+<ul>
+  <li><span class="ui">PCA Type</span>: <span class="ui">Functional PCA</span>, or <span class="ui">Time-Warped PCA</span>, which first aligns the curves in time.</li>
+  <li><span class="ui">Warping Method</span> (time-warped PCA only):
+    <span class="ui">Linear shift</span> (each curve shifted earlier or later; tick <span class="ui">Periodic/circular data</span> for 24-h data),
+    <span class="ui">Landmark-based alignment</span> (peaks or troughs matched, automatically or by clicking them), or
+    <span class="ui">Parametric warping functions</span> (time stretched by a power, exponential, quadratic or logistic function).</li>
+  <li><span class="ui">Number of components to extract</span> and <span class="ui">Rotation</span> (none or VARIMAX).</li>
+  <li>Click <span class="ui">Run Analysis</span>.</li>
+</ul>
+<h4>Results</h4>
+<ul>
+  <li><b>Components</b> (eigenfunctions) and the share of variance each explains. A component is a typical way in which
+    curves differ: the plot of the mean ± a multiple of the component (<span class="ui">Effect Size Multiplier</span>) shows
+    what a high and a low score look like.</li>
+  <li><b>Scores</b>: each participant's value on each component, usable as outcomes; the group comparison on the scores
+    gives an ANOVA per component with effect sizes.</li>
+  <li><b>Time warping results</b> (time-warped PCA): the aligned curves, the warping functions, each participant's shift,
+    and fit statistics.</li>
+</ul>
+<div class="note"><b>Signs are arbitrary.</b> A component and its scores can be flipped (multiplied by −1) without
+changing anything; read the direction from the mean ± component plot.</div>
+
+<h3 id="fanova">6.5 Functional ANOVA</h3>
+<p>Tests whether mean curves differ between groups or conditions, over the whole curve and time point by time point.</p>
+<ul>
+  <li><span class="ui">Design type</span>:
+    <ul>
+      <li><span class="ui">Between subjects</span>: different participants in each group;</li>
+      <li><span class="ui">Within subjects (Repeated Measures)</span>: the same participants in every condition (needs the participant identifier);</li>
+      <li><span class="ui">Mixed (between x within)</span>: groups <em>and</em> conditions; adds the interaction (does the condition effect differ between groups?).
+        <span class="ui">Estimator</span>: <span class="ui">Permutation</span> (recommended) or <span class="ui">Mixed model (mgcv)</span> for unbalanced designs.</li>
+    </ul></li>
+  <li><span class="ui">Data source</span>: the original curves, or the time-warped curves from the fPCA tab.</li>
+  <li><span class="ui">Number of permutations</span>: more gives more precise p-values (1000 or more for a final analysis).</li>
+  <li><span class="ui">Significance level</span> and <span class="ui">Test type</span> (pointwise F, L2-norm global test, or both).</li>
+  <li>Click <span class="ui">Run Functional ANOVA</span>.</li>
+</ul>
+<p><b>Results:</b> the global test (does any difference exist?), group mean curves with optional ±1 SD bands and the
+significant regions highlighted, the pointwise statistics, and effect sizes over time.</p>
+
+<h3 id="posthoc">6.6 fANOVA: post-hoc tests</h3>
+<p>Compares each pair of groups after a functional ANOVA. The control at the top chooses <em>what</em> is compared: by
+default the same variable, curves and design as the ANOVA, or another variable or a paired (within-subjects) comparison.
+Choose the <span class="ui">Multiple comparison correction</span> (Holm and FDR are good defaults) and the number of permutations, then
+<span class="ui">Run Pairwise Comparisons</span>. Results: a summary table, the difference curve of each pair with its band,
+a heatmap of all pairs, and the time regions where a pair differs.</p>
+
+<h3 id="fosr">6.7 Function-on-Scalar regression (FoSR)</h3>
+<p>The top of the tab chooses one of three analyses:</p>
+<table>
+  <tr><th>Analysis</th><th>When to use it</th></tr>
+  <tr><td><span class="ui">Standard function-on-scalar regression</span></td><td>Quick regression of the smoothed curves on predictors; one curve per participant, complete data.</td></tr>
+  <tr><td><span class="ui">Functional mixed-effects regression</span></td><td>The full model on the raw observations: unequal spacing, missing values, several curves per participant, random effects, simultaneous bands. Recommended for publication. See <a href="#fmer">6.8</a>.</td></tr>
+  <tr><td><span class="ui">Hybrid parametric-functional regression</span></td><td>A cosinor model plus functional corrections. See <a href="#hybrid">6.9</a>.</td></tr>
+</table>
+<h4>Standard FoSR</h4>
+<ul>
+  <li>Choose the predictors and the <span class="ui">Method</span>: <span class="ui">Pointwise OLS</span> (a regression at each time point, with
+    FDR-adjusted p-values; optional bootstrap intervals) or <span class="ui">Smoothed OLS (GAM)</span>.</li>
+  <li>Click <span class="ui">Run FoSR Model</span>. The tabs show the observed curves, predictions for chosen predictor values,
+    each coefficient function (the effect of a predictor at each time), R² over time, and residuals.</li>
+</ul>
+
+<h3 id="fmer">6.8 Functional mixed-effects regression (FMER)</h3>
+<p>Fits one model to every observation at its recorded time: a population trajectory, the time-varying effect of each
+predictor, and each participant's own deviation from the population (a random curve). Nothing is smoothed first, and
+missing time points are simply absent.</p>
+<h4>How to start</h4>
+<ol class="steps">
+  <li><span class="ui">Data</span>: keep <span class="ui">Curves chosen at Data Import</span> (or choose <span class="ui">A long table</span> and
+    pick its outcome, time and identifier columns).</li>
+  <li><span class="ui">Functional index</span>: <span class="ui">Clock time</span> when your columns are clock times (e.g. 08:00 … 07:00
+    the next day); otherwise <span class="ui">Elapsed time</span>. Other choices: hours since an event, phase within a period,
+    normalized 0 to 1, or as recorded.</li>
+  <li><span class="ui">Outcome name</span> and <span class="ui">units</span>: used only in the text (e.g. "sleepiness", "points").</li>
+  <li><span class="ui">Predictors</span>: the characteristics to relate to the trajectory. For each one say whether it is
+    <span class="ui">Categorical</span> (and which category is the reference) or <span class="ui">Continuous</span> (and how it is scaled).
+    <span class="ui">Interactions</span> can be added; both main effects stay in the model.</li>
+  <li><span class="ui">Random effects</span>: keep the default, <span class="ui">Functional random intercept per participant</span>. The other
+    structures are for participants with several curves (days, scenarios) or participants grouped in clusters
+    (sites, families).</li>
+  <li>Click <span class="ui">Fit the model</span>. Large data sets can take a minute or more; the app warns when a model is very large.</li>
+</ol>
+<p><span class="ui">Advanced settings</span> holds the basis, the basis sizes, the outcome distribution (Gaussian, beta, Poisson, …),
+the engine, AR(1) residuals, the confidence level, the number of simulations and the seed, the covariance used for the
+bands, and the multiplicity correction across predictors. The defaults suit most data.</p>
+<div class="warn"><b>Refusals.</b> If the design cannot support a setting, the model is not fitted and a message
+says why and what to do (for example a categorical predictor chosen as a random slope, a "cluster" with only two
+levels, or two predictors that carry the same information). Nothing is changed or dropped without saying so. See
+<a href="#messages">Messages and what to do</a>.</div>
+<h4>Results</h4>
+<p>The results box sits under the settings (collapse the settings with <span class="ui">−</span> for more room). Its tabs
+appear when they apply to the fitted model:</p>
+<table>
+  <tr><th>Tab</th><th>What it shows</th></tr>
+  <tr><td>Model specification</td><td>The model as fitted, its equation, the settings, and any participants left out (with the reason).</td></tr>
+  <tr><td>Overview</td><td>The raw curves, the observed mean against the estimated trajectory, and how many curves were observed at each time.</td></tr>
+  <tr><td>Functional fixed effects</td><td>The tests of each predictor (the whole effect, its constant part and its change over time), and each coefficient function with its <b>simultaneous band</b>: where the band excludes zero, the effect is supported at that time.</td></tr>
+  <tr><td>Predicted trajectories</td><td>The population trajectory for chosen predictor values (e.g. each age group), with bands.</td></tr>
+  <tr><td>Functional contrasts</td><td>Build "A minus B" comparisons (e.g. &gt;50y minus &lt;50y); the difference curve, its band, the time intervals where it is supported, effect sizes (integrated and maximal difference) and a standardized difference. You can also define time windows (e.g. <code>night: 22:00 - 04:00</code>).</td></tr>
+  <tr><td>Random effects</td><td>Each participant's predicted curve against the population, and the deviations.</td></tr>
+  <tr><td>Variance and covariance</td><td>How much of the variance lies between participants at each time (functional ICC), and the covariance over time.</td></tr>
+  <tr><td>Residual functional PCA</td><td>The main patterns of individual differences the predictors do not explain.</td></tr>
+  <tr><td>Psychometric validation</td><td>Functional item signatures: how each questionnaire item relates to the trajectory, compared with templates (level, amplitude, phase).</td></tr>
+  <tr><td>Diagnostics</td><td>Fitted vs observed, residual plots, residual autocorrelation, and sensitivity, influence and bootstrap checks.</td></tr>
+  <tr><td>Model comparison</td><td>Cross-validated prediction error of this model against simpler ones (fixed effects only, harmonic regression), and an in-sample comparison.</td></tr>
+  <tr><td>Scientific reporting</td><td>A methods-and-results text with references, ready to edit and copy (integrated or supplementary style).</td></tr>
+  <tr><td>Methodological information</td><td>What the method assumes, what it cannot do, and the references.</td></tr>
+  <tr><td>Export</td><td>All tables (CSV/Excel), all figures (PNG, TIFF, SVG, PDF), the report, the references (BibTeX), and a complete bundle.</td></tr>
+</table>
+<p><span class="ui">Figure settings (display only)</span> above the results set titles, axis labels, axis ranges, tick spacing,
+palette, line width, which band is drawn, and the legend position of saved figures.</p>
+<div class="tip"><b>Reading a band.</b> A <b>pointwise</b> band covers the curve at one time point at a time; a
+<b>simultaneous</b> band covers the whole curve at once and is wider. Claim "the groups differ between 22:00 and 03:00"
+only where the simultaneous band excludes zero.</div>
+
+<h3 id="hybrid">6.9 Hybrid parametric-functional regression</h3>
+<p>Combines the cosinor model (a cosine rhythm and an optional trend, as in the harmonic regression) with functional
+corrections that hold only what the cosine cannot describe. Choose it at the top of the FoSR tab. Besides the FMER
+settings, set the <span class="ui">Period</span>, the number of <span class="ui">Harmonics</span>, the <span class="ui">Trend</span>, and which corrections to
+include (an overall correction, and predictor-specific departures). <span class="ui">Joint</span> estimation is
+recommended; the two-stage options are exploratory. The results add a decomposition into the parametric part and the
+correction, and test whether each predictor departs from the cosine description.</p>
+
+<h3 id="harmonic">6.10 Harmonic Regression (cosinor)</h3>
+<p>Fits a cosine rhythm (and optionally a trend) and reports its level, amplitude and peak time (acrophase).</p>
+<h4>Settings</h4>
+<ul>
+  <li><span class="ui">Data Selection</span>: which curves, and the <span class="ui">Time Variable</span>: the clock times read at import
+    (recommended), times entered by hand, or the column index.</li>
+  <li><span class="ui">The dependent variable</span>: name, units and the lowest and highest possible values (fitted values outside
+    them are flagged). <span class="ui">Scale</span>: original values, or natural log for positive skewed outcomes (cortisol, melatonin).</li>
+  <li><span class="ui">Unsampled intervals</span>: gaps longer than this are shaded, and a peak time reported inside one is flagged.</li>
+  <li><span class="ui">Approach</span>:
+    <ul>
+      <li><span class="ui">Mixed-effects cosinor</span> (recommended for group or condition comparisons): one model for all participants, with a random rhythm per participant;</li>
+      <li><span class="ui">Two-stage cosinor</span>: one fit per participant, then the estimates are compared.</li>
+    </ul></li>
+  <li><span class="ui">Fundamental period P</span> (24 h for circadian data), the <span class="ui">Time origin</span>, the
+    <span class="ui">Model structure</span> (rhythm, trend, or both), the <span class="ui">Number of Harmonics</span> (1 to 3), and the
+    <span class="ui">Non-periodic Trend Model</span> (linear, logarithmic or saturating exponential, with its time constant τ estimated or held).</li>
+  <li>Optional bootstrap intervals and parameter bounds. Click <span class="ui">Run Harmonic Regression</span>.</li>
+</ul>
+<h4>Results</h4>
+<ul>
+  <li><b>Model Summary</b>: the model, its fit and its parameters in plain words.</li>
+  <li><b>1. Fitted Curves</b>, with 95% bands and the raw data.</li>
+  <li><b>2. Polar Plot</b>: each participant's amplitude and acrophase on a clock face, with the mean vector and its
+    confidence ellipse. <b>2b. Polar Density</b>: the fitted curves, the distribution of peak times, or the signal itself drawn on a clock face.</li>
+  <li><b>4. Individual Results</b>: the parameters per participant (CSV export).</li>
+  <li><b>5. Residual Diagnostics</b>.</li>
+  <li><b>6. Group / Condition Comparison</b>: differences in level, amplitude and acrophase, and the difference between the
+    fitted curves over time, with the multiplicity correction you choose.</li>
+</ul>
+<div class="note"><b>Time-averaged midline level.</b> DANCE reports the midline of the fitted curve averaged over the
+observed window. Without a trend this is the classical MESOR.</div>
+
+<h3 id="dlmo">6.11 Melatonin Onset (DLMO)</h3>
+<p>Estimates the dim-light melatonin onset from the melatonin samples selected at Data Import (one row per evening
+profile, one column per sample).</p>
+<ul>
+  <li><span class="ui">Sampling times</span>: the clock times read at import, or typed (hours or HH:MM; a time earlier than the
+    one before it is read as after midnight). <span class="ui">Concentration units</span>.</li>
+  <li><span class="ui">Profiles, nights and groups</span>: the night or condition column (one row per night), the group column, and
+    when one row holds two nights, the gap that separates them.</li>
+  <li><span class="ui">Methods</span> (one or more): <span class="ui">Fixed threshold</span> (e.g. 3–4 pg/mL for saliva, 10 pg/mL for plasma),
+    <span class="ui">Variable threshold</span> (baseline mean + k SD) and <span class="ui">Hockey-stick</span>. Further settings: how many samples
+    after the crossing must also be above the threshold, the largest gap to interpolate across, the lower limit of
+    quantification (LLOQ) and how values below it are set, and bedtime (to express DLMO relative to bedtime).</li>
+  <li>Click <span class="ui">Estimate DLMO</span>. Results: 1. the profiles with the onset marked, 2. the onsets per
+    participant (CSV download), 3. comparisons between nights and groups.</li>
+</ul>
+
+<h3 id="clustering">6.12 Functional Clustering</h3>
+<ol class="steps">
+  <li><b>Optimal Number of Clusters</b>: choose the largest k to test and the data, then <span class="ui">Analyze Optimal k</span>. The
+    elbow and silhouette plots suggest a number of clusters; they are guides, not proofs.</li>
+  <li><b>Clustering Settings</b>: the <span class="ui">Number of Clusters (k)</span>, the data (raw or smoothed), standardization
+    (none, or within participants to cluster shapes regardless of level), and the method:
+    <span class="ui">Standard K-Means</span>, <span class="ui">Functional K-Means</span>, <span class="ui">Hierarchical Clustering</span> (with its linkage) or
+    <span class="ui">DCF</span> (needs Python). Click <span class="ui">Run Clustering</span>.</li>
+  <li><b>Results</b>: cluster statistics, membership, cluster mean curves, the curves by cluster, silhouettes, the dendrogram, and
+    whether the clusters differ in group composition (with Cramér's V).</li>
+  <li><span class="ui">Add to Dataset</span> saves the cluster membership as a new scalar variable, which you can then use as a group in other tabs.</li>
+</ol>
+
+<h3 id="export">6.13 Data Export</h3>
+<ul>
+  <li><b>Tables</b> (CSV): PCA scores and loadings, warping scores, fANOVA and post-hoc results, FoSR coefficients, cosinor
+    parameters, summaries and comparisons, cluster results, and the smoothed curves (wide and long).</li>
+  <li><b>Plots</b> (PDF bundles).</li>
+  <li><b>Report</b>: a publication-style report of every analysis run, as HTML (print it to PDF from the browser) or Markdown.
+    Give it a title first if you like.</li>
+  <li><b>Analysis Code (R)</b>: an R script that repeats every analysis without the app. See <a href="#reproduce">Reproducing your results</a>.</li>
+  <li><b>Session</b>: <span class="ui">Save session (.rds)</span> keeps the data, the selections, the smoothing and every result in one file;
+    <span class="ui">Open a saved .rds</span> restores it later, on any computer with DANCE.</li>
+</ul>
+<p>The functional mixed-effects regression has its own Export tab with more formats (see <a href="#fmer">6.8</a>).</p>
+
+<!-- ======================================================================= -->
+<h2 id="missing">7. Missing values</h2>
+<table>
+  <tr><th>What is missing</th><th>How DANCE handles it</th></tr>
+  <tr><td>Some time points of a curve</td><td>Smoothing fills them from the participant's own neighbouring measurements and marks them (<a href="#smoothing">missing-data map</a>). The mixed-effects analyses (FMER, mixed cosinor, mixed fANOVA, DLMO) use only the values measured; nothing is filled in.</td></tr>
+  <tr><td>Values before the first or after the last measurement</td><td>Held flat by default and marked as extrapolated. Consider excluding curves with many.</td></tr>
+  <tr><td>A predictor or grouping value (e.g. age missing)</td><td>That participant is left out of analyses using that variable (complete-case analysis). FMER states how many were left out, per predictor.</td></tr>
+</table>
+<p>Nothing is imputed. Complete-case analysis is unbiased when the missingness does not depend on the outcome; if many
+participants lack a predictor, check whether they differ from the others before interpreting the results.</p>
+
+<!-- ======================================================================= -->
+<h2 id="reproduce">8. Reproducing your results</h2>
+<p><span class="ui">Data Export → Download Analysis Code (R)</span> writes an R script that repeats, without the app, every analysis
+you ran, with the same settings and the app's own functions. Its comments state every setting.</p>
+<ol class="steps">
+  <li>Open the script in RStudio.</li>
+  <li>Change <code>your_data.csv</code> to the path of your data file (the script says where).</li>
+  <li>Run it. The numbers equal the app's.</li>
+</ol>
+<p>Keep the script with your data and the saved session: together they document the analysis completely.</p>
+
+<!-- ======================================================================= -->
+<h2 id="messages">9. Messages and what to do</h2>
+<table>
+  <tr><th>Message (shortened)</th><th>What it means and what to do</th></tr>
+  <tr><td>"Please select at least 2 time points"</td><td>Choose the time columns at Data Import → Variable Selection.</td></tr>
+  <tr><td>"N cells in N curve columns held text that is not a number and were read as missing"</td><td>A time column holds text (e.g. "n/a", a comma decimal in a point-decimal file). Check the <span class="ui">Decimal mark</span>, or clean the file. Those cells count as missing.</td></tr>
+  <tr><td>"N participant(s) left out for a missing predictor value"</td><td>FMER uses complete cases. Expected if some participants lack that variable; see <a href="#missing">Missing values</a>.</td></tr>
+  <tr><td>"These predictor columns carry the same information…"</td><td>Two predictors (or categories) say the same thing, e.g. a variable and its recoded copy. Keep one.</td></tr>
+  <tr><td>"The data cannot determine part of this model"</td><td>Usually two predictors that coincide, or a category with too few participants. Remove or merge them.</td></tr>
+  <tr><td>"A random slope for X needs a numeric predictor that is in the model and changes within participants"</td><td>Random slopes are only for variables that change within a participant (e.g. a condition). Leave the random-slope box empty.</td></tr>
+  <tr><td>"The scenario variable is the same for all of a participant's data"</td><td>A scenario is something that varies within a participant (several curves each). A participant characteristic belongs in Predictors.</td></tr>
+  <tr><td>"The cluster variable has only 2 levels"</td><td>A cluster is a grouping of participants with at least 5 levels (sites, families). For sex or group, use Predictors.</td></tr>
+  <tr><td>"Each participant contributes one curve, so participant-level and curve-level random effects …"</td><td>Participant and curve random effects need several curves per participant. Use the default random effects.</td></tr>
+  <tr><td>"A cyclic basis forces the function to join up after one period…"</td><td>Untick <span class="ui">Cyclic domain</span> when the data span more than one period.</td></tr>
+  <tr><td>"About N coefficients: the fit may take several minutes"</td><td>A large model. Choose FPC random effects with fewer components, a smaller random basis, or a scalar random intercept.</td></tr>
+  <tr><td>A package is missing</td><td>The tab names it. Install it when DANCE offers, or with <code>install.packages("name")</code> in R.</td></tr>
+</table>
+
+<!-- ======================================================================= -->
+<h2 id="glossary">10. Glossary</h2>
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr><td>Functional data</td><td>Data where each observation is a curve (a measurement over time).</td></tr>
+  <tr><td>Basis, B-spline, n-basis</td><td>Building blocks of a smooth curve; more basis functions allow more detail.</td></tr>
+  <tr><td>Smoothing parameter (λ), GCV, REML</td><td>How strongly wiggles are penalized, and two ways of choosing it from the data.</td></tr>
+  <tr><td>fPCA, eigenfunction, score</td><td>The main modes of variation among curves; each participant's score says how much of a mode their curve shows.</td></tr>
+  <tr><td>Registration / time warping</td><td>Aligning curves in time before comparing their shapes.</td></tr>
+  <tr><td>Pointwise / simultaneous band</td><td>Uncertainty at each time separately / over the whole curve at once (wider; use it for claims about time intervals).</td></tr>
+  <tr><td>Permutation test</td><td>A test that reshuffles group labels to see how often a difference this large arises by chance.</td></tr>
+  <tr><td>FDR, Holm, Bonferroni</td><td>Corrections for testing many times or many pairs.</td></tr>
+  <tr><td>Coefficient function</td><td>The effect of a predictor at each time point.</td></tr>
+  <tr><td>Random effect / random curve</td><td>A participant's own deviation from the population, estimated with partial pooling (shrunk toward the population).</td></tr>
+  <tr><td>Functional ICC</td><td>At each time, the share of the variance that lies between participants.</td></tr>
+  <tr><td>Time-averaged midline level, amplitude, acrophase</td><td>Cosinor terms: the rhythm's average level, half its peak-to-trough range, and the time of its peak.</td></tr>
+  <tr><td>DLMO</td><td>Dim-light melatonin onset: the time melatonin starts to rise in the evening.</td></tr>
+  <tr><td>Effect size words</td><td>Conventions, not properties of the data: η² (Field 2013), d (Cohen 1988), Cramér's V (Funder &amp; Ozer 2019).</td></tr>
+</table>
+
+<!-- ======================================================================= -->
+<h2 id="problems">11. Reporting a problem</h2>
+<p>If something does not work, send:</p>
+<ul>
+  <li>what you did, step by step, and what you expected;</li>
+  <li>a screenshot of the screen;</li>
+  <li>the messages: in the macOS app, the end of <code>~/Library/Logs/DANCE.log</code>; from R, the text in the console
+    (the lines starting with "Warning: Error in …" are the most useful);</li>
+  <li>if possible, the saved session (.rds) or a small file that shows the problem.</li>
+</ul>
+<p class="back"><a href="#about">↑ Back to the top</a></p>
+</main>
+</div>
+</body>
+</html>

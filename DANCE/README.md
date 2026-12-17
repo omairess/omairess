@@ -285,6 +285,12 @@ macOS binaries have to be relocated and signed there.
     single `.rds` (data, smoothing, every fitted model, and the package
     versions they were computed under).
 
+13. **Help: user manual** — the user manual (`www/DANCE_manual.html`), shown
+    inside the app and openable in a window of its own or printed. It covers
+    preparing the data, the workflow, every tab, exporting and reproducing
+    results, and what the app's messages mean. `tests/manual_test.R` checks that
+    every tab has a section and that every on-screen label it quotes exists.
+
 ## Functional mixed-effects regression (FoSR tab)
 
 The FoSR tab has three modes. **Standard function-on-scalar regression** is
