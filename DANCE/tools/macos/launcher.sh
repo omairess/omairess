@@ -42,15 +42,34 @@ fi
 export DANCE_APP_BROWSER="$APP_BROWSER"
 
 # ---- already running? bring up its window -----------------------------------------
+# Only when it is this same build, its process really is DANCE's R, and it
+# answers. A DANCE left running from an older build, or one that no longer
+# answers, is stopped (with its window) and a fresh one started: reusing it
+# showed the old version, which then lost its connection (a grey window).
+BUILD_ID="$(head -n 1 "$RES/BUILD" 2>/dev/null)"; BUILD_ID="${BUILD_ID:-unknown}"
 if [ -f "$SUPPORT/running" ]; then
-  read -r PID PORT < "$SUPPORT/running"
-  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+  read -r PID PORT RUN_BUILD < "$SUPPORT/running"
+  IS_DANCE=""
+  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null && ps -p "$PID" -o command= 2>/dev/null | grep -q "launch[.]R"; then IS_DANCE=1; fi
+  ANSWERS=""
+  if [ -n "$IS_DANCE" ] && [ -n "$PORT" ] && command -v curl >/dev/null 2>&1 &&
+     curl -s -o /dev/null -m 5 "http://127.0.0.1:$PORT/"; then ANSWERS=1; fi
+  if [ -n "$IS_DANCE" ] && [ -n "$ANSWERS" ] && [ "$RUN_BUILD" = "$BUILD_ID" ]; then
     URL="http://127.0.0.1:$PORT"
     if [ -n "$APP_BROWSER" ] && [ "$(uname)" = "Darwin" ]; then
       open -n -a "$(dirname "$(dirname "$(dirname "$APP_BROWSER")")")" --args --app="$URL" --user-data-dir="$SUPPORT/window"
     elif [ "$(uname)" = "Darwin" ]; then open "$URL"
     else echo "DANCE is running at $URL"; fi
     exit 0
+  fi
+  if [ -n "$IS_DANCE" ]; then
+    WHY="it is build ${RUN_BUILD:-unknown}, this is build $BUILD_ID"; [ -z "$ANSWERS" ] && WHY="it did not answer"
+    echo "=== $(date): stopping an earlier DANCE (process $PID: $WHY) ===" >> "$LOG"
+    kill "$PID" 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$PID" 2>/dev/null
+    pkill -f "[u]ser-data-dir=$SUPPORT/window" 2>/dev/null     # its window too
+    rm -f "$SUPPORT/window.pid"
   fi
   rm -f "$SUPPORT/running"
 fi

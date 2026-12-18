@@ -160,6 +160,29 @@ if (has_pw) {
       sprintf("the window was not told DANCE stopped: %s", paste(out3, collapse = " | ")))
 }
 
+# ---- a DANCE left running from another build is stopped, not reused --------------
+# (a user's Mac opened an older version still running in the background, whose
+# window then went grey when it stopped)
+loA <- start_launcher(c(DANCE_NO_BROWSER = "1"), "old")
+ra <- strsplit(readLines(run_file), " ")[[1]]
+chk(length(ra) == 3 && identical(ra[3], readLines(file.path(app, "Contents", "Resources", "BUILD"))[1]),
+    "the running file records the build", "the running file does not record the build")
+writeLines(paste(ra[1], ra[2], "an-older-build"), run_file)        # as if an older version were running
+loB <- file.path(tempdir(), "launch_new.out"); unlink(loB)
+eB <- c(HOME = home, R_LIBS = paste(.libPaths(), collapse = ":"), DANCE_ANSWER = "Not now", LANG = "C.UTF-8", DANCE_NO_BROWSER = "1")
+system2("bash", c("-c", shQuote(sprintf("%s %s > %s 2>&1; echo EXIT $? >> %s", paste(sprintf("%s=%s", names(eB), shQuote(eB)), collapse = " "),
+                                        shQuote(exe), shQuote(loB), shQuote(loB)))), wait = FALSE, stdout = FALSE, stderr = FALSE)
+t0 <- Sys.time(); rb <- ra
+while (difftime(Sys.time(), t0, units = "secs") < 120) {
+  rb <- if (file.exists(run_file)) strsplit(readLines(run_file), " ")[[1]] else rb
+  if (length(rb) == 3 && rb[1] != ra[1] && any(grepl(sprintf("Listening on http://127.0.0.1:%s", rb[2]), readLines(logf, warn = FALSE)))) break
+  Sys.sleep(1)
+}
+lgB <- readLines(logf, warn = FALSE)
+chk(!isTRUE(tools::pskill(as.integer(ra[1]), 0L)) && rb[1] != ra[1] && any(grepl("stopping an earlier DANCE", lgB)),
+    "a DANCE from another build is stopped and a fresh one started", "the launcher reused (or kept) a DANCE from another build")
+try(tools::pskill(as.integer(rb[1])), silent = TRUE); wait_exit(loB, 20)
+
 # never leave a DANCE running behind the test
 system2("pkill", c("-f", shQuote(exe)), stdout = FALSE, stderr = FALSE)
 if (file.exists(run_file)) try(tools::pskill(as.integer(strsplit(readLines(run_file), " ")[[1]][1])), silent = TRUE)

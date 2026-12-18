@@ -118,7 +118,10 @@ in your browser from the Dock or Launchpad.
   use the default browser anyway, create an empty file
   `~/Library/Application Support/DANCE/use-default-browser`.
 - Opening the app again while it runs brings that copy's window back instead
-  of starting a second one.
+  of starting a second one, but only when the running copy is the same build
+  and still answers. A DANCE left running from another build (an older
+  version still in the background after an update) is stopped, with its
+  window, and the new one started; the log says so.
 - It runs in the background, without a Dock icon of its own. **It stops**
   - 10 seconds after its last window or tab is closed (a page reload does not
     stop it);

@@ -92,7 +92,10 @@ options(dance.desktop = TRUE)               # app.R: stop when the last window c
 port <- httpuv::randomPort()
 url <- sprintf("http://127.0.0.1:%d", port)
 running <- file.path(support, "running")
-writeLines(paste(Sys.getpid(), port), running)
+# "<process> <port> <build>": the launcher reuses this copy only for the same build
+build_id <- tryCatch(readLines(file.path(dirname(app_dir), "BUILD"), warn = FALSE)[1], error = function(e) "unknown")
+writeLines(paste(Sys.getpid(), port, build_id), running)
+cat("DANCE build", build_id, "\n")
 setwd(app_dir)
 cat("DANCE at ", url, "\n", sep = "")
 

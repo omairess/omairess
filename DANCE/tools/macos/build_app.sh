@@ -57,6 +57,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+# This build's own stamp. A DANCE left running from another build (an older
+# version still in the background) is stopped by the launcher, never reused:
+# reusing it showed the old version and lost the window when it stopped.
+echo "$BUILD-$(date +%Y%m%d%H%M%S)" > "$APP/Contents/Resources/BUILD"
 
 # zip with the permissions kept (the launcher must stay executable)
 ( cd "$OUT" && rm -f DANCE-macOS.zip &&
